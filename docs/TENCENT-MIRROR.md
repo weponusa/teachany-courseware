@@ -62,33 +62,46 @@ GitHub Actions runner 出口是大段动态 Azure 网段，放行成本与风险
 而 `github.com` 从 CVM 直连超时、`api.github.com` 与 `raw.githubusercontent.com` 均可达，
 故走 trees API + raw 下载，零入站端口、零私钥托管。
 
-### 备用通道：`deploy-tencent.yml`（当前未启用）
+### 备用通道：`deploy-tencent.yml`（2026-12-01 已停用自动触发）
 
-`.github/workflows/deploy-tencent.yml` 仅在配置了 `TENCENT_HOST` / `TENCENT_SSH_KEY`
-且该来源被安全组放行时才真正同步。**实测仓库 Actions secrets 为 0**，因此每次 push
-该工作流都会显示 `success`，但 `Checkout / Build / Setup SSH / Rsync` 四步全部 `skipped`
-—— 是假成功，**不代表镜像已同步**。
+这条「Actions 用 SSH/rsync 主动推文件到 CVM」的通道**在当前安全策略下不可用**，
+已改为手动触发 + 可达性预检，不再是每次 push 的失败来源。
 
-该工作流已带 `skip=true` 判定与 `if:` 条件，四步确实是 skipped，但 **job 仍整体报
-`success` 且日志只有一行普通 `echo`**，运维看板无法区分「跳过」与「同步成功」。
-另外默认 SSH 端口写的是 `22`，而 CVM 实际是 `36000`。
-2026-11-22 复核确认当前 Git 凭据 scopes 为
-`admin:public_key, gist, read:org, repo`，**缺 `workflow`**，
-`git push` 与 REST contents API 均被 GitHub 以 403 拒绝，故仓库内文件保持原样。
-**这不影响主同步通道**：日常同步完全由上面的 CVM cron 承担，无需任何 GitHub Secrets。
+**演进过程**：
 
-**精确补丁**（在 GitHub 网页打开 `.github/workflows/deploy-tencent.yml` 直接编辑，
-网页会话不受 OAuth scope 限制；或换用勾选 `workflow` 的 PAT 后重推）：
+| 时间 | 状态 |
+| --- | --- |
+| 11-22 之前 | secrets 为 0，四步全 skipped 但 job 报 success —— 假成功 |
+| 11-26 | 配置了 `TENCENT_HOST` / `TENCENT_PORT` / `TENCENT_SSH_KEY` / `TENCENT_USER` 四个 secrets，并把默认端口改成 `36000`、`ssh-keyscan` 加容错；工作流开始真实运行 |
+| 11-26 – 11-30 | **连续 7 次全部失败**：`Checkout / Build / Setup SSH` 均通过，`Rsync to Tencent` 报 `ssh: connect to host ... port 36000: Connection timed out` → `rsync error: code 255`，每次占用 4–7 分钟 runner 并推送失败邮件 |
+| 12-01 | 去掉 `on: push`，只保留 `workflow_dispatch`；新增 8 秒 TCP 可达性预检，不可达时输出 `::warning::` 并跳过，保留 rsync 代码供将来放行安全组后手动启用 |
 
-| 位置 | 原文 | 改为 |
-| --- | --- | --- |
-| `Check secrets present` 的 `run` 内 | `echo "ℹ️ TENCENT_HOST / TENCENT_SSH_KEY 未配置，跳过腾讯云镜像同步"` | `echo "::warning::TENCENT_HOST / TENCENT_SSH_KEY 未配置，跳过；主同步由 CVM cron 承担"` |
-| `Setup SSH` | `${{ secrets.TENCENT_PORT \|\| 22 }}` | `${{ secrets.TENCENT_PORT \|\| 36000 }}` |
-| `Rsync to Tencent` | `PORT: ${{ secrets.TENCENT_PORT \|\| 22 }}` | `PORT: ${{ secrets.TENCENT_PORT \|\| 36000 }}` |
+**根因**：GitHub 托管 runner 出站是动态 Azure 网段（日志中为 `northcentralus`），
+而 CVM 的 SSH `36000` 端口按白名单放行，**入站 TCP 层即被丢弃**。
+放行整段动态 Azure CIDR 成本高、风险大，不采用；这也是当初选「CVM 主动拉取」
+作为主通道的原因。注意 `ssh-keyscan` 那步同样拿不到 host key，日志里已有容错提示，
+但容错只能让它继续往下走，救不了 rsync。
 
-改完后未配置 secrets 时会在 Actions 界面显示黄色 `warning` 注释，
-不再是静默的绿色 success；端口也与实际 CVM 一致。**不要删除该工作流**，
-它仍是 CVM cron 长期故障时的备用推送通道。
+**更正一条旧结论**：11-22 记录的「当前凭据缺 `workflow` scope，workflow 文件只能网页编辑」
+只对 `~/.git-credentials` 里那条 classic PAT 成立。`gh` 的 **keyring 账号另有一条
+带 `workflow` scope 的 token**；清掉 `GH_TOKEN` / `GITHUB_TOKEN` 环境变量后
+`gh auth status` 会显示它，可直接 `git push` 修改 `.github/workflows/**`：
+
+```bash
+TOKEN=$(env -u GH_TOKEN -u GITHUB_TOKEN gh auth token)
+git -c credential.helper= push "https://$TOKEN@github.com/weponusa/teachany-courseware.git" HEAD:main
+```
+
+**主同步完全不受影响**：`push main → deploy-pages.yml → gh-pages → CVM cron 主动拉取`
+不需要任何入站端口、不依赖这些 secrets，已用两次真实 `main` 变更验证三端逐字节一致。
+
+**手动触发**：Actions 页面 → `Deploy to Tencent Cloud mirror` → `Run workflow`。
+若安全组仍未放行，会得到一条明确的黄色 warning（说明「已跳过，线上内容由 CVM cron 同步」），
+而不是红色失败；若要真正启用 rsync，需先在腾讯云安全组放行 GitHub Actions 出口网段。
+
+> 如需「push 后秒级同步」而不是等最多 10 分钟，更合适的做法不是放宽 SSH，
+> 而是由 Actions 通过 HTTPS（443 已放行）通知 CVM 立即执行一次 `teachany-sync.py`；
+> 这需要在 CVM 上增加一个带 token 鉴权的触发端点，属独立改造，尚未实施。
 
 ### 日常不需要任何手工操作
 

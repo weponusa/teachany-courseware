@@ -1,14 +1,29 @@
 name: Deploy to Tencent Cloud mirror
 
-# git push main → 与 GitHub Pages 同一构建产物 → rsync 到腾讯云主站/镜像。
-# Secrets 未配置时自动跳过，不影响现有链路。首次启用见 docs/TENCENT-MIRROR.md 第 5 节。
+# ─────────────────────────────────────────────────────────────────────────────
+# 历史备用通道，默认不再由 push 触发（2026-12-01 修订）。
+#
+# 为什么停用自动触发：
+#   GitHub Actions 托管 runner 的出站是动态 Azure 网段（如 northcentralus），
+#   而 CVM 的 SSH 36000 端口按白名单放行。2026-11-26 配好 4 个 secrets 后，
+#   连续 7 次真实运行全部在 `Rsync to Tencent` 报
+#   `ssh: connect to host ... port 36000: Connection timed out` → exit 255，
+#   每次还占用 4–7 分钟 runner 时间并推送失败邮件。
+#   放行整段动态 Azure CIDR 成本高、风险大，不采用。
+#
+# 现行主同步（与此工作流无关，一直在正常工作）：
+#   push main → deploy-pages.yml 构建 _site 推到 gh-pages
+#            → CVM cron 每 10 分钟主动拉取 gh-pages（零入站端口、零私钥托管）
+#   已用两次真实 main 变更验证 Actions / Pages / CVM 三端逐字节一致。
+#   详见 docs/TENCENT-MIRROR.md 第 2 节。
+#
+# 本文件保留为「将来放行安全组后可手动启用」的备用通道：
+#   Actions 页面 → Deploy to Tencent Cloud mirror → Run workflow。
+#   触发后先做 8 秒 SSH 可达性预检；不可达就输出 warning 并跳过，
+#   不会再产生红色失败，也不会静默伪装成同步成功。
+# ─────────────────────────────────────────────────────────────────────────────
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'community/pending/**'
-      - 'docs/**'
   workflow_dispatch:
 
 concurrency:
@@ -20,17 +35,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Check secrets present（未配置则跳过）
+      - name: Check secrets and SSH reachability
         id: gate
         env:
           H: ${{ secrets.TENCENT_HOST }}
           K: ${{ secrets.TENCENT_SSH_KEY }}
+          P: ${{ secrets.TENCENT_PORT || 36000 }}
         run: |
           if [ -z "$H" ] || [ -z "$K" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "ℹ️ TENCENT_HOST / TENCENT_SSH_KEY 未配置，跳过腾讯云镜像同步"
-          else
+            echo "::warning::未配置 TENCENT_HOST / TENCENT_SSH_KEY，跳过 rsync。站点同步由 CVM cron 主动拉取 gh-pages 承担，无需处理。"
+            exit 0
+          fi
+          # 8 秒快速预检：不可达时直接跳过，避免白等约 2 分钟的 SSH 超时后失败
+          if timeout 8 bash -c "exec 3<>/dev/tcp/$H/$P" 2>/dev/null; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "✅ $H:$P 可达，继续执行 rsync"
+          else
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::CVM $H:$P 对本 runner 不可达（安全组仅放行白名单 IP），已跳过 rsync。站点同步由 CVM cron 主动拉取 gh-pages 完成，本次跳过不影响线上内容。若确需启用此备用通道，请先在腾讯云安全组放行 GitHub Actions 出口网段。"
           fi
 
       - name: Checkout
