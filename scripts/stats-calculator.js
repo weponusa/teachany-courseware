@@ -34,8 +34,15 @@ class StatsCalculator {
   /* ─── Load registry ─── */
   async loadRegistry() {
     try {
-      const res = await fetch('./registry.json');
-      this.registry = await res.json();
+      const loader = window.TeachAnyUnifiedLoader;
+      if (loader && typeof loader.getRegistry === 'function') {
+        // 首页同时加载 unified-loader.js，复用它已合并 registry + community/index 的结果，
+        // 省掉一次 1.4MB 的重复请求。
+        this.registry = await loader.getRegistry();
+      } else {
+        const res = await fetch('./registry.json');
+        this.registry = await res.json();
+      }
       return this.registry;
     } catch (e) {
       console.error('[Stats] registry.json load failed:', e);
@@ -61,7 +68,7 @@ class StatsCalculator {
     }
 
     let totalNodes = 0;
-    const loadPromises = treeFiles.map(async (meta) => {
+    const treeTasks = treeFiles.map(meta => async () => {
       try {
         const res = await fetch('./' + meta.file + '');
         if (!res.ok) return null;
@@ -83,7 +90,12 @@ class StatsCalculator {
       }
     });
 
-    const results = (await Promise.all(loadPromises)).filter(Boolean);
+    const TREE_FETCH_CONCURRENCY = 6;
+    const results = [];
+    for (let i = 0; i < treeTasks.length; i += TREE_FETCH_CONCURRENCY) {
+      const chunk = await Promise.all(treeTasks.slice(i, i + TREE_FETCH_CONCURRENCY).map(fn => fn()));
+      chunk.forEach(r => { if (r) results.push(r); });
+    }
     this.trees = results;
     results.forEach(t => { totalNodes += t.nodeCount; });
 
@@ -96,7 +108,9 @@ class StatsCalculator {
   /* ─── Course stats from registry ─── */
   calculateCourseStats() {
     if (!this.registry || !this.registry.courses) return null;
-    const courses = this.registry.courses;
+    // 外链投稿在原列表下单独成区，不混进站内课件统计
+    const courses = this.registry.courses.filter(c =>
+      !(c.hosting === 'external-link' || (c.source_url && !c.hero_image)));
 
     this.stats.totalCourses = courses.length;
     this.stats.officialCourses = courses.filter(c => c.status === 'official').length;
@@ -207,10 +221,21 @@ class StatsCalculator {
 
 window.TeachAnyStats = new StatsCalculator();
 
+// 统计要拉 108 个知识树，不能和首屏卡片/hero 图抢带宽。
+// 等首屏渲染完、浏览器空闲再启动（4s 兜底，避免 idle 一直不触发）。
+function bootStatsCalculator() {
+  // 明确让出首屏 2.5s：requestIdleCallback 在本站几乎立刻触发，不足以避开首屏竞争。
+  setTimeout(() => {
+    const run = () => window.TeachAnyStats.updatePageStats();
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 2000 });
+    } else {
+      run();
+    }
+  }, 2500);
+}
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    window.TeachAnyStats.updatePageStats();
-  });
+  document.addEventListener('DOMContentLoaded', bootStatsCalculator);
 } else {
-  window.TeachAnyStats.updatePageStats();
+  bootStatsCalculator();
 }
