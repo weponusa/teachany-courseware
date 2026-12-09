@@ -134,9 +134,16 @@ const LIKE_COUNT_CACHE_KEY = 'teachany_like_counts_v1'; // 服务端计数的本
 // 点赞后端：Cloudflare Pages Functions + KV（teachany-community）
 //   GET  /api/like?ids=a,b,c    → { ok, likes: { id: n } }   卡片渲染取真值
 //   POST /api/like {course_id}  → { ok, liked, likes }       同一 IP 对同一课件只算一次
-const LIKE_API = 'https://teachany-community.pages.dev/api/like';
+// 主站已把 /api/ 反代到 CF Pages 动态层（见 docs/TENCENT-MIRROR.md）。
+// 同源路径能避开国内直连 *.pages.dev 的 ERR_CONNECTION_RESET 与额外 TLS 握手；
+// GitHub Pages / Pages 预览域没有反代，仍走备用域。
+const LIKE_API = (location.hostname.endsWith('github.io') || location.hostname.endsWith('pages.dev'))
+  ? 'https://teachany-community.pages.dev/api/like'
+  : SITE_BASE_URL + '/api/like';
+// 本地静态服务没有 /api/ 反代，直接跳过点赞真值请求，避免无意义的 404 噪音。
+const IS_LOCAL_DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const LIKE_BATCH = 200;   // 与后端 MAX_IDS_PER_QUERY 对齐
-const LIKE_FETCH_TIMEOUT = 4000;
+const LIKE_FETCH_TIMEOUT = 2500;
 
 /* ─── 辅助工具 ──────────────────────────────── */
 function escapeHtml(value) {
@@ -283,6 +290,7 @@ function paintLikeButton(button, courseId) {
  * 失败一律静默——页面照常显示本地副本，不让点赞后端拖累画廊渲染。
  */
 async function primeLikeCounts(courseIds) {
+  if (IS_LOCAL_DEV) return;
   const ids = [...new Set((courseIds || []).filter(Boolean))];
   if (!ids.length) return;
   loadCountCache();
@@ -320,6 +328,7 @@ async function primeLikeCounts(courseIds) {
 
 /** 写一次点赞。成功返回后端 JSON，失败返回 null */
 async function postLike(courseId) {
+  if (IS_LOCAL_DEV) return null;
   let timer;
   try {
     const r = await Promise.race([
@@ -373,6 +382,12 @@ window._toggleLike = async function(button) {
 };
 
 /* ─── 加载注册表 ─────────────────────────────── */
+let _registryPromise = null;
+function loadRegistryOnce() {
+  if (!_registryPromise) _registryPromise = loadRegistry();
+  return _registryPromise;
+}
+
 async function loadRegistry() {
   // 1. 尝试缓存
   const cached = getCachedRegistry();
@@ -564,27 +579,87 @@ function renderCourseCard(course) {
     </a>`;
 }
 
+/* ─── 社区链接投稿（外部托管） ─────────────────── */
+// 红线：外链不混进本地排序/统计，须在原列表下单独成区。
+// 这些投稿来自 community/index.json 的 hosting=external-link 条目，没有站内 hero 图；
+// 以前被 sortCoursesForGallery 按 approved_at 顶到社区区前 30 位，又因默认折叠只显示 12 张，
+// 结果整个社区区看起来「标题图都不见了」。
+function isExternalSubmission(course) {
+  return !!(course && (course.hosting === 'external-link'
+    || (course.source_url && !course.hero_image)));
+}
+
+// 与 tree.html 的 externalLinkAttrs 同语义：只放行 http/https，挡 javascript:/data:。
+function externalLinkAttrsSafe(url) {
+  if (!url || url === '#') return 'href="#"';
+  const u = String(url).trim();
+  if (!/^https?:\/\//i.test(u)) {
+    return 'href="#" title="链接格式不支持（仅支持 http/https）" onclick="return false;"';
+  }
+  return `href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer nofollow"`;
+}
+
+const EXTERNAL_GLYPHS = {
+  math: '📐', physics: '⚛️', chemistry: '🧪', biology: '🧬', science: '🔬',
+  geography: '🗺️', history: '🏛️', chinese: '📖', english: '🔤',
+  'info-tech': '💻', info_tech: '💻', art: '🎨', music: '🎵', pe: '🏃',
+  psychology: '🧠', other: '🧩',
+};
+const EXTERNAL_SUBJECT_NAMES = {
+  math: '数学', physics: '物理', chemistry: '化学', biology: '生物', science: '科学',
+  geography: '地理', history: '历史', chinese: '语文', english: '英语',
+  'info-tech': '信息技术', info_tech: '信息技术', other: '综合',
+};
+
+function renderExternalCard(course) {
+  const url = course.download_url || course.source_url || course.url || '';
+  const name = course.name || '';
+  const desc = course.description_zh || course.description || '';
+  const level = gradeToLevel(course.grade);
+  const glyph = EXTERNAL_GLYPHS[course.subject] || '🔗';
+  const subjectCN = EXTERNAL_SUBJECT_NAMES[course.subject] || course.subject || '综合';
+  const tags = [`<span class="tag tag-blue">${escapeHtml(subjectCN)}</span>`];
+  if (course.grade) tags.push(`<span class="tag tag-purple">${parseInt(course.grade)}年级</span>`);
+  tags.push('<span class="tag tag-cyan" title="托管在作者自己的知识库/服务器">🔗 外链课件</span>');
+  const meta = course.author ? `<span>👤 ${escapeHtml(course.author)}</span>` : '';
+  return `<a ${externalLinkAttrsSafe(url)} class="course-card" data-subject="${escapeHtml(course.subject)}" data-course-id="${escapeHtml(course.id)}" data-grade="${course.grade || ''}" data-level="${level}" data-status="community" data-curriculum="${escapeHtml(course.curriculum || 'cn-national')}" data-source-type="${isUserCreatedCourse(course) ? 'user' : 'batch'}" data-user-created="${isUserCreatedCourse(course) ? '1' : '0'}" data-approved-at="${escapeHtml(course.approved_at || course.updated || '')}" data-course-name="${escapeHtml(name)}" data-course-desc="${escapeHtml(desc)}">
+      <div class="card-cover-external">
+        <span class="cover-glyph">${glyph}</span>
+        <span class="cover-hint">外部托管 · 新标签打开</span>
+        <span class="cover-badge">🔗 LINK</span>
+      </div>
+      <div class="card-header">
+        <h3 class="card-title">${escapeHtml(name)}</h3>
+        ${course.name_en ? `<h4 class="card-title-en">${escapeHtml(course.name_en)}</h4>` : ''}
+        <p class="card-desc">${escapeHtml(desc || '作者在自己知识库中托管的社区投稿课件')}</p>
+        <div class="card-tags">${tags.join('\n          ')}</div>
+      </div>
+      <div class="card-footer"><div class="card-meta">${meta}</div></div>
+    </a>`;
+}
+
 /* ─── 渲染课件列表 ───────────────────────────── */
-function renderCourses(grid, courses, addCard = null) {
+function renderCourses(grid, courses, addCard = null, renderer = renderCourseCard) {
   if (!grid || !courses.length) return;
 
+  // 一次 innerHTML 插入代替 1000+ 次 createElement/appendChild：
+  // 全量渲染时后者是一个明显的长任务，会把首屏交互卡住。
+  const parts = [];
   courses.forEach(course => {
     try {
-      const cardHtml = renderCourseCard(course);
-      const temp = document.createElement('div');
-      temp.innerHTML = cardHtml;
-      const card = temp.firstElementChild;
-
-      if (addCard) {
-        grid.insertBefore(card, addCard);
-      } else {
-        grid.appendChild(card);
-      }
+      parts.push(renderer(course));
     } catch (err) {
       // 单个课件渲染失败不应拖垮整组
       console.error(`[TeachAny] 课件 ${course?.id || '?'} 渲染失败，跳过:`, err);
     }
   });
+  if (!parts.length) return;
+  const html = parts.join('');
+  if (addCard && addCard.parentNode === grid) {
+    addCard.insertAdjacentHTML('beforebegin', html);
+  } else {
+    grid.insertAdjacentHTML('beforeend', html);
+  }
 }
 
 /* ─── 加载"其他知识"图谱，提取课程ID ─── */
@@ -619,7 +694,7 @@ async function loadOtherTreeCourseIds() {
 async function initGallery() {
   try {
     const [registry, otherCourseIds] = await Promise.all([
-      loadRegistry(),
+      loadRegistryOnce(),
       loadOtherTreeCourseIds()
     ]);
     
@@ -627,9 +702,12 @@ async function initGallery() {
     const official = [];
     const community = [];
     const other = [];
+    const externalLinks = [];
 
     registry.courses.forEach(c => {
-      if (c.status === 'official') {
+      if (isExternalSubmission(c)) {
+        externalLinks.push(c);
+      } else if (c.status === 'official') {
         official.push(c);
       } else if (otherCourseIds.has(c.id)) {
         // 只要属于权威 other/user-generated.json，才归入“其他知识”。
@@ -640,7 +718,7 @@ async function initGallery() {
       }
     });
 
-    console.log(`[TeachAny] 官方: ${official.length}, 社区: ${community.length}, 其他知识: ${other.length}`);
+    console.log(`[TeachAny] 官方: ${official.length}, 社区: ${community.length}, 链接投稿: ${externalLinks.length}, 其他知识: ${other.length}`);
 
     // 数据没拉到时给出明确提示，避免看起来像"课件被删了"
     if (!registry.courses.length) {
@@ -656,8 +734,8 @@ async function initGallery() {
       return;
     }
 
-    // 渲染前先取服务端真实点赞数（自带超时，点赞后端不可用也不阻塞画廊）
-    await primeLikeCounts(registry.courses.map(c => c.id));
+    // 点赞后端在国内链路常超时，绝不阻塞卡片渲染；回包后增量刷新已有按钮。
+    // 放在渲染之后由 idle 触发，连 6 个跨域请求也不去抢首屏连接。
 
     // 渲染官方课件
     const officialGrid = document.getElementById('officialGrid');
@@ -678,6 +756,13 @@ async function initGallery() {
       if (userCountEl) userCountEl.textContent = String(userCount);
     }
 
+    // 链接投稿单独成区：不参与本地课件排序/统计，不占用社区区默认 12 个展示位
+    const externalGrid = document.getElementById('externalLinksGrid');
+    if (externalGrid) {
+      renderCourses(externalGrid, sortCoursesForGallery(externalLinks, false), null, renderExternalCard);
+      console.log(`[TeachAny] ✓ 渲染 ${externalLinks.length} 个链接投稿（独立区）`);
+    }
+
     // 渲染其他知识课件（来自 other/user-generated.json 图谱）
     const otherCoursesGrid = document.getElementById('otherCoursesGrid');
     if (otherCoursesGrid) {
@@ -691,7 +776,7 @@ async function initGallery() {
 
     // 更新统计数字
     updateStats({
-      total: registry.courses.length,
+      total: official.length + community.length + other.length,
       official: official.length,
       community: community.length
     });
@@ -700,6 +785,13 @@ async function initGallery() {
     if (typeof applyFilters === 'function') {
       applyFilters();
       console.log('[TeachAny] ✓ 已触发 applyFilters');
+    }
+
+    const scheduleLikes = () => primeLikeCounts(registry.courses.map(c => c.id));
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(scheduleLikes, { timeout: 3000 });
+    } else {
+      setTimeout(scheduleLikes, 800);
     }
 
   } catch (error) {
@@ -724,6 +816,7 @@ function updateStats(stats) {
 /* ─── 导出 API ──────────────────────────────── */
 window.TeachAnyUnifiedLoader = {
   loadRegistry,
+  getRegistry: loadRegistryOnce,
   initGallery,
   renderCourseCard,
   primeLikeCounts,
