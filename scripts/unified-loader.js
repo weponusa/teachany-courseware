@@ -103,14 +103,33 @@ function preferHeroWebp(field) {
   return field.replace(/\.png(\?.*)?$/i, '.webp$1');
 }
 
+// 卡片封面只需 160px 高，用 400px/q60 缩略图（*-hero.thumb.webp，均值 ~13KB）
+// 代替 100–270KB 的原 hero，国内链路下首排 12 张从 1.5–3MB 降到 ~160KB。
+// 课件内页仍引用原图，这里只影响 Gallery 卡片。
+function preferHeroThumb(field) {
+  if (!field || /^(https?:|data:|cdn:)/i.test(field)) return field;
+  return field.replace(/\.(png|webp)(\?.*)?$/i, '.thumb.webp$2');
+}
+
+// 多级兜底：缩略图 -> 全尺寸 webp -> 原始 png -> webp -> emoji 占位
+// 用 heroStep 计数，任何一级都只前进不回头，避免 onerror 死循环。
 window._taHeroFallback = function (img) {
   if (!img) return;
   var src = img.getAttribute('src') || '';
-  if (!img.dataset.heroFallbackTried && /\.(png|webp)(\?|$)/i.test(src)) {
-    img.dataset.heroFallbackTried = '1';
-    img.src = /\.png(\?|$)/i.test(src)
-      ? src.replace(/\.png(\?.*)?$/i, '.webp$1')
-      : src.replace(/\.webp(\?.*)?$/i, '.png$1');
+  var step = Number(img.dataset.heroStep || '0');
+  if (step === 0 && /\.thumb\.webp(\?|$)/i.test(src)) {
+    img.dataset.heroStep = '1';
+    img.src = src.replace(/\.thumb\.webp(\?.*)?$/i, '.webp$1');
+    return;
+  }
+  if (step === 1 && /\.webp(\?|$)/i.test(src)) {
+    img.dataset.heroStep = '2';
+    img.src = src.replace(/\.webp(\?.*)?$/i, '.png$1');
+    return;
+  }
+  if (step === 2 && /\.png(\?|$)/i.test(src)) {
+    img.dataset.heroStep = '3';
+    img.src = src.replace(/\.png(\?.*)?$/i, '.webp$1');
     return;
   }
   img.style.display = 'none';
@@ -547,7 +566,7 @@ function renderCourseCard(course) {
   // Hero 图（从 hero_image 字段读取，支持 cdn: 前缀）
   let heroCover = '';
   if (course.hero_image) {
-    const heroUrl = resolveHeroUrl(course, preferHeroWebp(course.hero_image));
+    const heroUrl = resolveHeroUrl(course, preferHeroThumb(course.hero_image));
     heroCover = `<img class="card-cover" src="${escapeHtml(heroUrl)}" alt="${escapeHtml(courseName)}" loading="lazy" onerror="window._taHeroFallback(this)">
       <div class="card-cover-emoji" style="display:none">${escapeHtml(course.emoji || '📚')}</div>`;
   } else {
