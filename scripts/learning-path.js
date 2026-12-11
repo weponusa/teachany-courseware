@@ -1,7 +1,13 @@
 /**
- * TeachAny 学习路径系统 v2.0
- * 加载全部275个知识节点，预计算完整图谱网络
- * 选择知识点后可即时显示学习路径
+ * TeachAny 学习路径系统 v2.1（图谱分层版）
+ * 数据来自 data/nodes-metadata.json（课标树权威快照，约 9684 节点）+ registry.json。
+ * 旧版把「完整祖先闭包」DFS 展平成一条 → 链，且后续树按分支复制 visited 导致重复，
+ * 会让依赖极少的知识点看起来要学上百个前置。v2.1 改为：
+ *   1. 前置按图谱依赖距离 BFS 分层，只展示最近 3 层 / 每层 8 个，同层为并列依赖；
+ *   2. 完整祖先闭包只作为统计与可折叠清单，不再冒充线性学习顺序；
+ *   3. 后续树共享 visited 全局去重，限深 2 层、每节点限 6 个直接后继；
+ *   4. 跨学科前置单独成区，不并入本学科前置链。
+ * 课标树与增强层（hard 前置）仍是唯一权威边来源，本文件不新增/编造依赖。
  */
 
 class LearningPathSystem {
@@ -14,6 +20,13 @@ class LearningPathSystem {
     this.gradeMap = new Map();        // grade -> [nodeIds]
     this.domainMap = new Map();       // subject::domain -> [nodeIds]（避免跨学科 domain 串台）
     this.MAX_PARALLEL = 6;
+    // v2.1 展示边界：只约束「展示多少」，不改动图数据本身
+    this.MAX_PREREQ_DEPTH = 3;        // 前置只展示最近 3 层祖先
+    this.MAX_PREREQ_PER_LAYER = 8;    // 每层最多 8 个并列依赖
+    this.MAX_CROSS_SUBJECT = 12;      // 跨学科参考最多 12 个
+    this.MAX_ANCESTORS_LISTED = 200;  // 可展开的完整祖先清单上限
+    this.MAX_NEXT_DEPTH = 2;          // 后续树 2 层
+    this.MAX_NEXT_PER_NODE = 6;       // 每个节点最多 6 个直接后续
     this.initialized = false;
     this.initializing = false;
     this._initPromise = null;
@@ -274,16 +287,17 @@ class LearningPathSystem {
     const node = this.nodeIndex.get(nodeId);
     if (!node) return null;
 
-    // 1. 前置知识路径（递归向上，带去重）
-    const prerequisites = this._getPrerequisites(nodeId, new Set());
+    // 1. 前置：按图谱依赖距离 BFS 分层（近 → 远），不再 DFS 展平成假链
+    const prereqData = this._getPrerequisiteLayers(nodeId);
+    const prerequisites = prereqData.flat;
 
-    // 2. 后续学习方向（递归向下，深度3层）
-    const nextSteps = this._getNextSteps(nodeId, 3, new Set());
+    // 2. 后续学习方向（共享 visited 全局去重，限深/限宽）
+    const nextSteps = this._getNextSteps(nodeId, this.MAX_NEXT_DEPTH, new Set());
 
     // 3. 并列知识点（同学科·同主题·同年级，排除前序/后续，最多 6 个）
     const parallel = this._getParallelNodes(nodeId);
 
-    // 4. 跨学段链（跨越小学→初中→高中的知识链）
+    // 4. 跨学段链（跨越小学→初中→高中的知识链，基于已收敛的展示集）
     const crossGrade = this._getCrossGradeInfo(prerequisites, node, nextSteps);
 
     // 5. 可用课件
@@ -294,12 +308,19 @@ class LearningPathSystem {
         ...node,
         coursewares
       },
+      // 兼容旧字段：现在是「由近及远、已收敛」的展示集，不是完整闭包
       prerequisites,
+      prerequisiteLayers: prereqData.layers,
+      crossSubjectPrerequisites: prereqData.crossSubject,
+      ancestors: prereqData.ancestors,
       nextSteps,
       parallel,
       crossGrade,
       summary: {
         prerequisiteCount: prerequisites.length,
+        layerCount: prereqData.layers.length,
+        ancestorCount: prereqData.ancestorCount,
+        crossSubjectCount: prereqData.crossSubject.length,
         nextStepCount: this._countNextSteps(nextSteps),
         parallelCount: parallel.length,
         coursewareCount: coursewares.length,
@@ -309,58 +330,130 @@ class LearningPathSystem {
     };
   }
 
-  _getPrerequisites(nodeId, visited) {
-    if (visited.has(nodeId)) return [];
-    visited.add(nodeId);
+  /** 统一的路径节点卡片（只带展示字段，不改动 nodeIndex） */
+  _pathCard(preNode, depth) {
+    return {
+      id: preNode.id,
+      name: preNode.name,
+      subject: preNode.subject,
+      domain: preNode.domain,
+      grade: preNode.grade,
+      definition: preNode.definition,
+      depth: depth || 0,
+      hasCourseware: this.courseIndex.has(preNode.id),
+      coursewareCount: (this.courseIndex.get(preNode.id) || []).length
+    };
+  }
 
+  /**
+   * 前置分层（v2.1 核心）
+   *  - ancestors: 完整祖先闭包（共享 visited 的 BFS，只用于统计/可折叠清单）
+   *  - layers: 展示用分层，第 1 层 = 直接前置，同层为并列依赖而非先后顺序
+   *  - crossSubject: 跨学科依赖单独成区，且不继续向外穿透其他学科
+   *  - flat: 由近及远的展示集，兼容旧字段
+   */
+  _getPrerequisiteLayers(nodeId) {
     const node = this.nodeIndex.get(nodeId);
-    if (!node || node.prerequisites.length === 0) return [];
+    if (!node) return { layers: [], flat: [], crossSubject: [], ancestors: [], ancestorCount: 0 };
 
-    const result = [];
-    for (const preId of node.prerequisites) {
-      const preNode = this.nodeIndex.get(preId);
-      if (!preNode || visited.has(preId)) continue;
+    const subject = node.subject;
+    const ancestors = [];
+    const ancestorSeen = new Set([nodeId]);
+    let ancestorQueue = [nodeId];
 
-      // 递归获取更深层前置
-      const deeper = this._getPrerequisites(preId, visited);
-      result.push(...deeper);
-
-      result.push({
-        id: preNode.id,
-        name: preNode.name,
-        subject: preNode.subject,
-        domain: preNode.domain,
-        grade: preNode.grade,
-        definition: preNode.definition,
-        hasCourseware: this.courseIndex.has(preId),
-        coursewareCount: (this.courseIndex.get(preId) || []).length
-      });
+    // (a) 完整闭包：不限学科、不限深度，仅统计与折叠清单
+    while (ancestorQueue.length > 0) {
+      const nextQueue = [];
+      for (const curId of ancestorQueue) {
+        const cur = this.nodeIndex.get(curId);
+        if (!cur) continue;
+        for (const pid of cur.prerequisites) {
+          if (ancestorSeen.has(pid) || !this.nodeIndex.has(pid)) continue;
+          ancestorSeen.add(pid);
+          const preNode = this.nodeIndex.get(pid);
+          if (ancestors.length < this.MAX_ANCESTORS_LISTED) {
+            ancestors.push(this._pathCard(preNode, 0));
+          }
+          nextQueue.push(pid);
+        }
+      }
+      ancestorQueue = nextQueue;
     }
-    return result;
+
+    // (b) 分层展示：本学科最近 N 层，跨学科不穿透
+    const layers = [];
+    const crossSubject = [];
+    const seen = new Set([nodeId]);
+    let frontier = [nodeId];
+
+    for (let depth = 1; depth <= this.MAX_PREREQ_DEPTH && frontier.length > 0; depth++) {
+      const bucket = [];
+      const nextFrontier = [];
+      for (const curId of frontier) {
+        const cur = this.nodeIndex.get(curId);
+        if (!cur) continue;
+        for (const pid of cur.prerequisites) {
+          if (seen.has(pid) || !this.nodeIndex.has(pid)) continue;
+          seen.add(pid);
+          const preNode = this.nodeIndex.get(pid);
+          if (preNode.subject !== subject) {
+            if (crossSubject.length < this.MAX_CROSS_SUBJECT) {
+              crossSubject.push(this._pathCard(preNode, depth));
+            }
+            continue; // 不跨学科继续向上穿透
+          }
+          if (bucket.length < this.MAX_PREREQ_PER_LAYER) {
+            bucket.push(this._pathCard(preNode, depth));
+          }
+          nextFrontier.push(pid);
+        }
+      }
+      if (bucket.length > 0) {
+        // 同层内按年级由高到低（越接近当前学段越先看到），课件优先
+        bucket.sort((a, b) => (b.grade - a.grade)
+          || (Number(b.hasCourseware) - Number(a.hasCourseware))
+          || a.name.localeCompare(b.name, 'zh'));
+        layers.push({ depth, nodes: bucket });
+      }
+      frontier = nextFrontier;
+    }
+
+    return {
+      layers,
+      flat: layers.flatMap(layer => layer.nodes),
+      crossSubject,
+      ancestors,
+      ancestorCount: ancestorSeen.size - 1
+    };
   }
 
   _getNextSteps(nodeId, depth, visited) {
-    if (depth <= 0 || visited.has(nodeId)) return [];
+    if (visited.has(nodeId)) return [];
+    // 先登记再判深度：叶子节点也会被记录，避免跨分支重复
     visited.add(nodeId);
+    if (depth <= 0) return [];
 
     const node = this.nodeIndex.get(nodeId);
     if (!node || node.nextSteps.length === 0) return [];
 
-    const result = [];
-    for (const nextId of node.nextSteps) {
-      const nextNode = this.nodeIndex.get(nextId);
-      if (!nextNode || visited.has(nextId)) continue;
+    // 同学科优先、年级相邻优先、有课件优先，再限宽，避免后续树爆炸
+    const ranked = node.nextSteps
+      .filter(nextId => this.nodeIndex.has(nextId))
+      .map(nextId => this.nodeIndex.get(nextId))
+      .sort((a, b) => (Number(b.subject === node.subject) - Number(a.subject === node.subject))
+        || (Math.abs(a.grade - node.grade) - Math.abs(b.grade - node.grade))
+        || (Number(this.courseIndex.has(b.id)) - Number(this.courseIndex.has(a.id)))
+        || a.name.localeCompare(b.name, 'zh'))
+      .slice(0, this.MAX_NEXT_PER_NODE);
 
+    const result = [];
+    for (const nextNode of ranked) {
+      const nextId = nextNode.id;
+      if (visited.has(nextId)) continue;
+      // 共享 visited：同一节点在整棵树里只出现一次（叶子也在递归入口登记）
       result.push({
-        id: nextNode.id,
-        name: nextNode.name,
-        subject: nextNode.subject,
-        domain: nextNode.domain,
-        grade: nextNode.grade,
-        definition: nextNode.definition,
-        hasCourseware: this.courseIndex.has(nextId),
-        coursewareCount: (this.courseIndex.get(nextId) || []).length,
-        children: this._getNextSteps(nextId, depth - 1, new Set(visited))
+        ...this._pathCard(nextNode, 0),
+        children: this._getNextSteps(nextId, depth - 1, visited)
       });
     }
     return result;
@@ -582,7 +675,7 @@ class LearningPathSystem {
     };
     walkNext(path.nextSteps, 0);
     const nextSimple = nextFlat.slice(0, 3);
-    const prereqSimple = (path.prerequisites || []).slice(-3);
+    const prereqSimple = (path.prerequisites || []).slice(0, 3);
 
     // 构建HTML
     let html = `<div class="learning-path-viz${simple ? ' simple-path' : ''}">`;
@@ -599,7 +692,7 @@ class LearningPathSystem {
           <div class="simple-guide-card">
             <strong>${isParent ? '建议先确认会不会' : '如果卡住了，先补这些'}</strong>
             <span>${prereqSimple.length
-              ? prereqSimple.map((n) => n.name).join(' → ')
+              ? prereqSimple.map((n) => n.name).join('、')
               : `${who}可以从这里直接开始，没有必须先学的内容。`}</span>
           </div>
           <div class="simple-guide-card">
@@ -635,7 +728,7 @@ class LearningPathSystem {
           </div>
           ${simple ? '' : `
           <div class="current-stats">
-            <div class="stat-item"><span class="stat-val">${path.summary.prerequisiteCount}</span><span class="stat-lbl">前置知识</span></div>
+            <div class="stat-item"><span class="stat-val">${path.summary.prerequisiteCount}</span><span class="stat-lbl">近期前置</span></div>
             <div class="stat-item"><span class="stat-val">${path.summary.nextStepCount}</span><span class="stat-lbl">后续方向</span></div>
             <div class="stat-item"><span class="stat-val">${path.summary.parallelCount}</span><span class="stat-lbl">并列知识</span></div>
             <div class="stat-item"><span class="stat-val">${path.summary.coursewareCount}</span><span class="stat-lbl">可用课件</span></div>
@@ -663,29 +756,64 @@ class LearningPathSystem {
       } catch (_) { /* ignore */ }
     }
 
-    // ===== 前置知识 =====
+    // ===== 前置知识（v2.1 分层，不再把 DAG 展平成假链）=====
+    const layers = path.prerequisiteLayers || [];
     html += `
       <div class="path-section prereq-section">
-        <div class="section-header"><span class="section-icon">📚</span> ${simple ? '建议先会的内容' : '前置知识路径'} <span class="count">${path.prerequisites.length}</span></div>`;
+        <div class="section-header"><span class="section-icon">📚</span> ${simple ? '建议先会的内容' : '前置知识（按依赖分层）'} <span class="count">${simple ? prereqSimple.length : path.summary.prerequisiteCount}${simple ? '' : ` / 共 ${path.summary.ancestorCount} 个祖先`}</span></div>`;
 
-    if (path.prerequisites.length > 0) {
-      const showPrereqs = simple ? prereqSimple : path.prerequisites;
-      html += '<div class="prereq-chain">';
-      showPrereqs.forEach((node, i) => {
-        html += renderNodeCard(node);
-        if (i < showPrereqs.length - 1) {
-          html += '<div class="chain-arrow">→</div>';
-        }
-      });
-      html += `<div class="chain-arrow">→</div>
-        <div class="path-node current-marker">
-          <div class="node-name">🎯 ${c.name}</div>
-        </div>`;
-      html += '</div>';
+    if (layers.length > 0) {
+      if (!simple) {
+        html += `<p class="section-hint">第 1 层是图谱上直接声明的前置，越往上越基础；同一层是<b>并列依赖</b>，不是先后顺序。当前展示最近 ${path.summary.layerCount} 层、共 ${path.summary.prerequisiteCount} 个；完整祖先闭包 ${path.summary.ancestorCount} 个可展开查看。</p>`;
+      }
+      if (simple) {
+        html += '<div class="prereq-chain">';
+        prereqSimple.forEach((node) => { html += renderNodeCard(node); });
+        html += '</div>';
+      } else {
+        html += '<div class="prereq-layers">';
+        // 由远及近展示，让 ⬇ 指向当前知识点
+        [...layers].reverse().forEach((layer) => {
+          html += `<div class="prereq-layer">
+            <div class="layer-label">第 ${layer.depth} 层前置 <span class="count">${layer.nodes.length}</span></div>
+            <div class="layer-nodes">${layer.nodes.map(node => renderNodeCard(node)).join('')}</div>
+            <div class="layer-arrow">⬇</div>
+          </div>`;
+        });
+        html += `<div class="path-node current-marker"><div class="node-name">🎯 ${c.name}</div></div>`;
+        html += '</div>';
+      }
     } else {
-      html += `<div class="empty-hint">${simple ? '这里没有必须先学的内容，可以直接开始。' : '💡 这是该领域的起始知识点，没有前置依赖'}</div>`;
+      html += `<div class="empty-hint">${simple ? '这里没有必须先学的内容，可以直接开始。' : '💡 本学科最近 3 层没有前置依赖，可直接开始'}</div>`;
+    }
+
+    // 完整祖先闭包始终可展开（可能只有跨学科祖先，此时同样给入口）
+    if (!simple) {
+      const ancestorList = path.ancestors || [];
+      if (ancestorList.length > path.summary.prerequisiteCount) {
+        html += `<details class="ancestor-details">
+          <summary>展开完整祖先闭包（${path.summary.ancestorCount} 个知识点，点击可跳转）</summary>
+          <div class="ancestor-grid">${ancestorList.map(n =>
+            `<span class="ancestor-node clickable" data-node-id="${n.id}" title="${n.definition || n.name}">${n.name}</span>`
+          ).join('')}</div>
+          ${ancestorList.length < path.summary.ancestorCount
+            ? `<p class="section-hint">清单最多列出 ${this.MAX_ANCESTORS_LISTED} 个，其余仅计入统计。</p>` : ''}
+        </details>`;
+      }
     }
     html += '</div>';
+
+    // ===== 跨学科依赖：单独成区，不并入本学科前置链 =====
+    if (!simple && (path.crossSubjectPrerequisites || []).length > 0) {
+      html += `
+        <div class="path-section cross-subject-section">
+          <div class="section-header"><span class="section-icon">🔗</span> 跨学科依赖 <span class="count">${path.summary.crossSubjectCount}</span></div>
+          <p class="section-hint">图谱上确有依赖边，但来自其他学科；单独列出供参考，不参与上面的分层前置链，也不再向外穿透其他学科。</p>
+          <div class="parallel-grid">
+            ${path.crossSubjectPrerequisites.map(node => renderNodeCard(node)).join('')}
+          </div>
+        </div>`;
+    }
 
     // ===== 后续方向 =====
     html += `
@@ -704,6 +832,7 @@ class LearningPathSystem {
         html += '<div class="empty-hint">先把当前这个点学扎实就很好。</div>';
       }
     } else if (path.nextSteps.length > 0) {
+      html += '<p class="section-hint">后续树按学科与年级排序、全局去重，最多 2 层；同一知识点不会重复出现。</p>';
       html += '<div class="next-tree">';
       html += this._renderNextTree(path.nextSteps, 0, gradeLabel, coursewareBadge);
       html += '</div>';
@@ -861,4 +990,4 @@ window.TeachAnyLearningPath.api = {
   }
 };
 
-console.log('[TeachAny] 学习路径系统 v2.0 已加载');
+console.log('[TeachAny] 学习路径系统 v2.1（图谱分层版）已加载');
