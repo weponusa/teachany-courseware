@@ -12,7 +12,7 @@ import json, os, re, requests
 from pathlib import Path
 
 # ── 配置 ──
-OPENROUTER_API_KEY = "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"
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "google/gemini-2.5-flash-preview"
 TREES_DIR = Path("/Users/wepon/CodeBuddy/一次函数/teachany-opensource/data/trees")

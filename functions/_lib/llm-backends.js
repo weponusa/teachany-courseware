@@ -99,20 +99,38 @@ const PROVIDER_BACKEND = {
   openrouter: 'openrouter',
 };
 
+/** 服务端 Key 允许调用的公共模型白名单（防外部通过自定义 model 参数透传高价模型） */
+export const ALLOWED_SERVER_MODELS = new Set([
+  'qwen/qwen3-next-80b-a3b-instruct',
+  'z-ai/glm-4.5-air',
+  'google/gemini-2.5-flash',
+  'deepseek-ai/DeepSeek-V4-Flash',
+  'deepseek-ai/DeepSeek-V4-Pro',
+  'deepseek-ai/DeepSeek-V3',
+  'Qwen/Qwen3-235B-A22B',
+  'THUDM/GLM-4-9B-0414',
+  'GLM-4-Flash',
+  'DeepSeek-V3.2',
+  'DeepSeek-R1',
+  'GLM-4.7',
+  'GLM-5',
+]);
+
 /**
  * 用户自选模型优先，再拼接默认兜底链（去重）
+ * 非白名单模型自动回退到服务端默认链，避免服务端 Key 被透传至任意高价模型。
  * @param {Record<string,string>} env
  * @param {string} userModel
  * @param {string} [providerId] 用户选择的服务商（非 preset 时优先于模型名推断）
  */
 export function buildUserModelChain(env, userModel, providerId = '') {
-  const m = String(userModel || '').trim();
+  const m = String(userModel || '').trim().replace(/:free$/i, '');
   const pid = String(providerId || '').trim();
   if (!m && !pid) return resolvePBLModelChain(env);
 
   const forcedBackend = PROVIDER_BACKEND[pid];
   const model = m || BACKENDS[forcedBackend]?.defaultModel || '';
-  if (!model) return resolvePBLModelChain(env);
+  if (!model || !ALLOWED_SERVER_MODELS.has(model)) return resolvePBLModelChain(env);
 
   const backendId = forcedBackend || inferBackendIdForModel(model);
   const chain = [{ backendId, model }];

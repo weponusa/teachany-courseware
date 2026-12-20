@@ -28,8 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# OpenRouter 配置（用户记忆里的 key）
-DEFAULT_KEY = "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"
+# OpenRouter 配置（从环境变量读取，勿硬编码）
+DEFAULT_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 DEFAULT_MODEL = "deepseek/deepseek-v4-flash"  # 便宜质量好，中英专业
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json, glob, os, requests, re, base64, time
 
-GEMINI_KEY = "AIzaSyCJd7qZoi6g3WEa6yzfujSsc0KtgXoOL-M"
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
 def call_gem(pdf_path, prompt):

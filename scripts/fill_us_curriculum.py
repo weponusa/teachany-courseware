@@ -18,7 +18,7 @@ import json, os, glob, argparse, re, time, sys
 from pathlib import Path
 
 # ── 配置 ──
-GEMINI_API_KEY  = "AIzaSyCJd7qZoi6g3WEa6yzfujSsc0KtgXoOL-M"   # nano-banana skill key
+GEMINI_API_KEY  = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_API_URL  = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 MODEL               = "gemini-2.5-flash"
 BOOKS_US_DIR      = Path("/Users/wepon/CodeBuddy/一次函数/books/课标-整理版/us")

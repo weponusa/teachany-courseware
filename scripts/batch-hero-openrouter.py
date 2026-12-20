@@ -19,10 +19,7 @@ from pathlib import Path
 from datetime import datetime
 
 # ─── 配置（项目免费额度，与 openrouter-image2.py 的付费 Key 勿混用）───
-API_KEY = os.environ.get(
-    "OPENROUTER_FREE_API_KEY",
-    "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",
-)
+API_KEY = os.environ.get("OPENROUTER_FREE_API_KEY") or os.environ.get("OPENROUTER_API_KEY", "")
 MODEL = "google/gemini-3.1-flash-image-preview"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
