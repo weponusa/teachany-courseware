@@ -138,7 +138,7 @@ touch "$OUT/.nojekyll"
 for f in \
   404.html index.html courseware-registry.json registry.json registry-v2.json \
   commercial-license.html pbl.html tree.html knowledge-map.html path.html \
-  my.html license.html imported-course.html reading.html
+  my.html license.html imported-course.html reading.html submissions.html
 do
   if [ -f "$ROOT/$f" ]; then
     if [[ "$f" == *.html ]] && grep -q "location.replace('../../" "$ROOT/$f" 2>/dev/null; then
@@ -148,6 +148,12 @@ do
     cp "$ROOT/$f" "$OUT/"
   fi
 done
+
+# 5a. 教育百宝箱应用桌面（图标与各小应用 HTML，须与首页「🧰 百宝箱」菜单一并发布）
+if [ -d "$ROOT/apps" ]; then
+  rsync -a "$ROOT/apps/" "$OUT/apps/"
+  echo "  ✅ apps/ 已带入发布目录（$(( $(find "$ROOT/apps" -type f | wc -l) )) 文件）"
+fi
 
 # 5b. 发布目录根页面不得含 pbl-map/engine 跳转桩
 for f in tree.html knowledge-map.html path.html my.html pbl.html index.html commercial-license.html; do
