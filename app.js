@@ -1,6 +1,95 @@
 const $ = (selector) => document.querySelector(selector);
 
 const games = window.GAME_INDEX || [];
+
+/* ─── 社区游戏：服务器共享存储 ─── */
+async function loadCommunityGames() {
+  try {
+    const r = await fetch('/api/community-games');
+    if (!r.ok) return;
+    const entries = await r.json();
+    for (const entry of entries) {
+      if (games.some((g) => g.title === entry.title && g.kind === 'custom')) continue;
+      games.push(entry);
+    }
+  } catch (_) {}
+}
+
+async function publishCommunityGame(book, levels, html) {
+  const r = await fetch('/api/community-games', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book, levels, html }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 409) return data.entry;
+  if (!r.ok) throw new Error(data.error || `发布失败 ${r.status}`);
+  return data.entry;
+}
+
+function gamePlayUrl(game) {
+  if (!game) return '';
+  if (game.blobUrl || (game.url && game.url.startsWith('/'))) return game.url;
+  return `./${game.url}`;
+}
+
+/* ─── 用户自制游戏 localStorage 持久化（离线备用） ─── */
+const CUSTOM_GAMES_STORAGE_KEY = 'magic_reading_custom_games_v1';
+
+function loadUserCustomGames() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_GAMES_STORAGE_KEY);
+    if (!raw) return;
+    const items = JSON.parse(raw);
+    for (const item of items) {
+      if (games.some((g) => g.title === item.title && g.kind === 'custom')) continue;
+      const blob = new Blob([item.html], { type: 'text/html;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      games.push({
+        kind: 'custom',
+        grade: item.grade,
+        volume: item.volume || '自制',
+        title: item.title,
+        author: item.author || '',
+        brief: item.brief || '',
+        theme: '课文博物馆',
+        difficulty: item.difficulty || '中年级',
+        url: blobUrl,
+        blobUrl: true,
+        refined: true,
+        _persisted: true,
+      });
+    }
+  } catch (_) {}
+}
+
+function saveUserCustomGame(book, html) {
+  try {
+    const items = JSON.parse(localStorage.getItem(CUSTOM_GAMES_STORAGE_KEY) || '[]');
+    if (items.some((it) => it.title === book.title)) return;
+    items.push({
+      title: book.title,
+      author: book.author || '',
+      grade: book.grade,
+      volume: book.volume || '自制',
+      brief: book.brief || '',
+      difficulty: book.grade <= 2 ? '低年级' : book.grade <= 4 ? '中年级' : '高年级',
+      html,
+      createdAt: Date.now(),
+    });
+    localStorage.setItem(CUSTOM_GAMES_STORAGE_KEY, JSON.stringify(items));
+  } catch (_) {}
+}
+
+function deleteUserCustomGame(title) {
+  try {
+    const items = JSON.parse(localStorage.getItem(CUSTOM_GAMES_STORAGE_KEY) || '[]');
+    localStorage.setItem(CUSTOM_GAMES_STORAGE_KEY, JSON.stringify(items.filter((it) => it.title !== title)));
+  } catch (_) {}
+}
+
+loadUserCustomGames();
+
 const els = {
   kindFilter: $('#kindFilter'),
   gradeFilter: $('#gradeFilter'),
@@ -9,7 +98,6 @@ const els = {
   playBtn: $('#playBtn'),
   openLink: $('#openLink'),
   readerBtn: $('#readerBtn'),
-  practiceBtn: $('#practiceBtn'),
   previewFrame: $('#previewFrame'),
   readerModal: $('#readerModal'),
   closeReader: $('#closeReader'),
@@ -24,6 +112,7 @@ let bookIndex = [];
 
 async function init() {
   await loadTextIndexes();
+  await loadCommunityGames();
   populateGrades();
   bindEvents();
   renderOptions();
@@ -59,7 +148,7 @@ function bindEvents() {
   els.gameSelect.addEventListener('change', updatePreview);
   els.playBtn.addEventListener('click', () => {
     const game = currentGame();
-    if (game) window.open(`./${game.url}`, '_blank', 'noopener');
+    if (game) window.open(gamePlayUrl(game), '_blank', 'noopener');
   });
   els.readerBtn.addEventListener('click', openCurrentReader);
   els.closeReader.addEventListener('click', closeReader);
@@ -94,23 +183,10 @@ function updatePreview() {
   if (!game) {
     els.previewFrame.removeAttribute('src');
     els.openLink.removeAttribute('href');
-    els.practiceBtn.removeAttribute('href');
     return;
   }
   els.previewFrame.src = `./${game.url}`;
   els.openLink.href = `./${game.url}`;
-  updatePracticeLink(game);
-}
-
-const PRACTICE_BASE = 'https://www.teachany.cn/community/mw-zici-word-practice/practice.html';
-
-function updatePracticeLink(game) {
-  const params = new URLSearchParams({
-    grade: String(game.grade),
-    volume: game.volume.includes('上') ? '上册' : '下册',
-    lesson: game.title
-  });
-  els.practiceBtn.href = `${PRACTICE_BASE}?${params.toString()}`;
 }
 
 async function openCurrentReader() {
@@ -480,8 +556,8 @@ function initCustomGame() {
 
   // 事件绑定
   btn.addEventListener('click', () => { modal.classList.add('show'); modal.setAttribute('aria-hidden', 'false'); });
-  closeBtn.addEventListener('click', closeCustomModal);
-  modal.addEventListener('click', (e) => { if (e.target === modal) closeCustomModal(); });
+  closeBtn.addEventListener('click', () => { if (!_generating) closeCustomModal(); });
+  modal.addEventListener('click', (e) => { if (e.target === modal && !_generating) closeCustomModal(); });
 
   // 全选按钮
   document.querySelectorAll('.select-all-btn').forEach((b) => {
@@ -585,68 +661,140 @@ function closeCustomModal() {
 }
 
 /* ─── AI 生成游戏 ─── */
+let _generating = false;
 async function generateCustomGames() {
-  if (selectedBooks.length === 0) return;
+  if (selectedBooks.length === 0 || _generating) return;
+  _generating = true;
   const genBtn = $('#generateBtn');
   const status = $('#generateStatus');
   genBtn.disabled = true;
 
   const total = selectedBooks.length;
   let done = 0;
+  let successCount = 0;
 
-  // 逐本生成
   for (const book of selectedBooks) {
     done++;
-    status.innerHTML = `⏳ 正在为《${escapeHtml(book.title)}》生成闯关题目... (${done}/${total})
+    status.innerHTML = `⏳ 正在为《${escapeHtml(book.title)}》生成闯关题目... (${done}/${total})<br><small>请勿关闭此窗口，生成约需20秒</small>
       <span class="progress-bar"><span class="progress-fill" style="width:${Math.round((done - 0.5) / total * 100)}%"></span></span>`;
 
     try {
       const levels = await generateLevelsForBook(book);
+      status.innerHTML = `⏳ 《${escapeHtml(book.title)}》题目完成，正在生成插画… (${done}/${total})<br><small>请勿关闭此窗口</small>`;
+      await generateLevelImagesForBrowser(levels, (cur, totalLv) => {
+        status.innerHTML = `⏳ 《${escapeHtml(book.title)}》插画 ${cur}/${totalLv}… (${done}/${total})<br><small>请勿关闭此窗口</small>`;
+      });
       const gameHtml = buildGameHtml(book, levels);
-      // 写入 blob URL 并在 iframe 中预览
-      const blob = new Blob([gameHtml], { type: 'text/html;charset=utf-8' });
-      const blobUrl = URL.createObjectURL(blob);
 
-      // 注册到游戏列表以供切换
-      const gameEntry = {
-        kind: 'custom',
-        grade: book.grade,
-        volume: '自制',
-        title: book.title,
-        url: blobUrl,
-        blobUrl: true,
-        refined: false,
-      };
+      let gameEntry;
+      try {
+        const entry = await publishCommunityGame(book, levels, gameHtml);
+        gameEntry = { ...entry, community: true };
+        status.innerHTML = `✅ 《${escapeHtml(book.title)}》已发布到服务器！(${done}/${total})`;
+      } catch (pubErr) {
+        console.warn('服务器发布失败，保存到本地:', pubErr);
+        saveUserCustomGame(book, gameHtml);
+        const blob = new Blob([gameHtml], { type: 'text/html;charset=utf-8' });
+        gameEntry = {
+          kind: 'custom',
+          grade: book.grade,
+          volume: '自制',
+          title: book.title,
+          url: URL.createObjectURL(blob),
+          blobUrl: true,
+          refined: true,
+          _persisted: true,
+        };
+        status.innerHTML = `✅ 《${escapeHtml(book.title)}》已保存到本地（服务器暂不可用）(${done}/${total})`;
+      }
       games.push(gameEntry);
+      successCount++;
 
-      status.innerHTML = `✅ 《${escapeHtml(book.title)}》生成完成！(${done}/${total})
-        <span class="progress-bar"><span class="progress-fill" style="width:${Math.round(done / total * 100)}%"></span></span>`;
+      status.innerHTML += `<span class="progress-bar"><span class="progress-fill" style="width:${Math.round(done / total * 100)}%"></span></span>`;
     } catch (err) {
       console.error(`生成 ${book.title} 失败:`, err);
-      status.innerHTML = `❌ 《${escapeHtml(book.title)}》生成失败: ${escapeHtml(err.message)} (${done}/${total})`;
+      status.innerHTML = `❌ 《${escapeHtml(book.title)}》生成失败: ${escapeHtml(err.message)} (${done}/${total})<br><small>请检查网络后重试</small>`;
     }
   }
 
-  // 全部完成
-  status.innerHTML = `🎉 全部完成！已生成 ${total} 个游戏，请在下拉列表中选择"自制"类型查看`;
+  _generating = false;
   genBtn.disabled = false;
 
-  // 刷新筛选器（添加 custom 类型选项）
-  if (!els.kindFilter.querySelector('option[value="custom"]')) {
-    els.kindFilter.insertAdjacentHTML('beforeend', '<option value="custom">✨ 自制游戏</option>');
+  if (successCount > 0) {
+    status.innerHTML = `🎉 完成！已生成 ${successCount} 个游戏并发布到服务器，所有用户可见。`;
+    if (!els.kindFilter.querySelector('option[value="custom"]')) {
+      els.kindFilter.insertAdjacentHTML('beforeend', '<option value="custom">✨ 自制游戏</option>');
+    }
+    els.kindFilter.value = 'custom';
+    renderOptions();
+    closeCustomModal();
   }
-  // 自动切换到自制游戏
-  els.kindFilter.value = 'custom';
-  renderOptions();
 
-  // 自制游戏的预览要特殊处理 blob URL
-  closeCustomModal();
   selectedBooks = [];
   renderSelectedList();
   refreshAllChips();
 }
 
+/* 修复 LLM 输出的宽松 JSON：字符串内未转义的英文双引号、裸换行、尾随逗号 */
+function repairLooseJson(raw) {
+  let out = '';
+  let inStr = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (!inStr) {
+      if (ch === '"') inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '\\') {
+      out += ch + (raw[i + 1] || '');
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < raw.length && /\s/.test(raw[j])) j++;
+      const nx = raw[j];
+      if (nx === ',' || nx === '}' || nx === ']' || nx === ':' || nx === undefined) {
+        inStr = false;
+        out += ch;
+      } else {
+        out += '\\"';
+      }
+      continue;
+    }
+    if (ch === '\n' || ch === '\r') {
+      out += '\\n';
+      continue;
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
+function parseLooseJson(raw) {
+  try { return JSON.parse(raw); } catch (_) {}
+  try { return JSON.parse(repairLooseJson(raw)); } catch (_) {}
+  return null;
+}
+
+/* 带重试的生成入口：模型偶发输出坏 JSON，重试 + 修复双保险 */
 async function generateLevelsForBook(book) {
+  const MAX_ATTEMPTS = 3;
+  let lastErr;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      return await generateLevelsOnce(book);
+    } catch (e) {
+      lastErr = e;
+      console.warn(`《${book.title}》第 ${attempt}/${MAX_ATTEMPTS} 次生成失败: ${e.message}`);
+      if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, 600 * attempt));
+    }
+  }
+  throw lastErr;
+}
+
+async function generateLevelsOnce(book) {
   const difficultyHint = book.grade <= 2 ? '适合1-2年级学生，题目简单有趣，选项字数控制在6字以内' :
     book.grade <= 4 ? '适合3-4年级学生，题目考察阅读理解和推理能力' :
     '适合5-6年级学生，题目可以考察深层理解、人物分析、主题思考';
@@ -664,6 +812,7 @@ ${book.brief ? '简介：' + book.brief : ''}
 3. 每题4个选项，正好1个正确
 4. 反馈解说要有知识性和趣味性，30-60字
 5. img字段写英文图像提示词，描述该场景的儿童绘本插画
+6. 中文字段内严禁出现英文双引号，需要强调时用中文书名号《》或直角引号「」
 
 严格输出JSON数组，不要任何其他文字：
 [{"tag":"第 1 关 · 场景标题","img":"英文图像提示词","story":"场景叙述","q":"选择题","hint":"提示","opts":[{"t":"选项","c":true},{"t":"选项","c":false},{"t":"选项","c":false},{"t":"选项","c":false}],"fb":"反馈"}]`;
@@ -686,14 +835,12 @@ ${book.brief ? '简介：' + book.brief : ''}
   const data = await resp.json();
   const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
 
-  // 解析 JSON
+  // 解析 JSON：模型偶发输出未转义引号，先直接解析，失败则修复后再解析
   let levels;
   const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\[[\s\S]*\])/);
-  if (jsonMatch) {
-    levels = JSON.parse(jsonMatch[1]);
-  } else {
-    throw new Error('AI返回格式异常');
-  }
+  if (!jsonMatch) throw new Error('AI返回格式异常');
+  levels = parseLooseJson(jsonMatch[1]);
+  if (!levels) throw new Error('AI返回的JSON无法解析');
 
   // 校验
   if (!Array.isArray(levels) || levels.length < 3) throw new Error('生成关卡数不足');
@@ -704,6 +851,33 @@ ${book.brief ? '简介：' + book.brief : ''}
     }
   }
   return levels;
+}
+
+async function agnesImageUrl(prompt) {
+  const finalPrompt = prompt + '，儿童绘本插画，温暖光线，适合小学生阅读分享，无文字';
+  const resp = await fetch(`${AGNES_LLM.base}/images/generations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${AGNES_LLM.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: AGNES_LLM.imageModel, prompt: finalPrompt, n: 1, size: '1024x1024' }),
+  });
+  if (!resp.ok) throw new Error(`生图失败 ${resp.status}`);
+  const data = await resp.json();
+  const item = (data.data && data.data[0]) || {};
+  if (item.url) return item.url;
+  if (item.b64_json) return 'data:image/png;base64,' + item.b64_json;
+  throw new Error('生图返回为空');
+}
+
+async function generateLevelImagesForBrowser(levels, onProgress) {
+  for (let i = 0; i < levels.length; i++) {
+    if (levels[i].image || !levels[i].img) continue;
+    if (onProgress) onProgress(i + 1, levels.length);
+    try {
+      levels[i].image = await agnesImageUrl(levels[i].img);
+    } catch (err) {
+      console.warn(`第 ${i + 1} 关插画失败:`, err);
+    }
+  }
 }
 
 function buildGameHtml(book, levels) {
@@ -748,8 +922,7 @@ let state={idx:0,score:0,answered:false};
 const $=s=>document.querySelector(s),scene=$('#scene'),steps=$('#steps'),scoreBadge=$('#scoreBadge');
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function renderSteps(){steps.innerHTML='';DATA.levels.forEach((_,i)=>{const d=document.createElement('div');d.className='step'+(i<state.idx?' done':'')+(i===state.idx?' cur':'');steps.appendChild(d)})}
-function renderLevel(){renderSteps();scoreBadge.textContent='积分 '+state.score;state.answered=false;const lv=DATA.levels[state.idx];const hasImg=lv.img;const imgHtml=hasImg?'<div class="stage" id="stageBox"><div class="loading" id="stageLoading">正在生成场景插画…</div></div>':'';scene.innerHTML='<span class="scene-tag">'+lv.tag+'</span>'+imgHtml+'<p class="story">'+lv.story+'</p><div class="qbox"><p class="q">'+lv.q+'</p><p class="hint">'+lv.hint+'</p><div class="opts" id="opts"></div><div class="feedback" id="feedback"></div></div><div class="nav"><button class="btn btn-ghost" id="prevBtn" '+(state.idx===0?'style="display:none"':'')+'>&larr; 上一关</button><button class="btn btn-primary" id="nextBtn" disabled>'+(state.idx===DATA.levels.length-1?'查看结果 ✦':'下一关 &rarr;')+'</button></div>';if(hasImg)loadSceneImage(lv);const opts=$('#opts');shuffle(lv.opts.slice()).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o.t;b.onclick=()=>answer(b,o,lv);opts.appendChild(b)});$('#nextBtn').onclick=()=>{state.idx===DATA.levels.length-1?showEnd():(state.idx++,renderLevel())};const prev=$('#prevBtn');if(prev)prev.onclick=()=>{state.idx--;renderLevel()}}
-async function loadSceneImage(lv){var box=$('#stageBox'),loading=$('#stageLoading');if(!box)return;try{var url=await agnesImage(lv.img);var img=document.createElement('img');img.alt='场景插画';img.src=url;img.onload=function(){if(loading)loading.remove()};box.appendChild(img)}catch(e){if(loading)loading.textContent='插画加载失败，继续答题吧～'}}
+function renderLevel(){renderSteps();scoreBadge.textContent='积分 '+state.score;state.answered=false;const lv=DATA.levels[state.idx];const hasImg=lv.image||lv.img;const imgHtml=hasImg?\`<div class="stage"><div class="loading">正在打开阅读插画…</div><img alt="场景插画" src="\${lv.image||''}" onerror="(async()=>{try{this.src=await agnesImage(lv.img||'reading scene')}catch(e){if(this.previousElementSibling)this.previousElementSibling.textContent='插画加载失败，继续答题吧～'}})()" onload="if(this.previousElementSibling)this.previousElementSibling.remove()"></div>\`:'';scene.innerHTML=\`<span class="scene-tag">\${lv.tag}</span>\${imgHtml}<p class="story">\${lv.story}</p><div class="qbox"><p class="q">\${lv.q}</p><p class="hint">\${lv.hint}</p><div class="opts" id="opts"></div><div class="feedback" id="feedback"></div></div><div class="nav"><button class="btn btn-ghost" id="prevBtn" \${state.idx===0?'style="display:none"':''}>← 上一关</button><button class="btn btn-primary" id="nextBtn" disabled>\${state.idx===DATA.levels.length-1?'查看结果 ✦':'下一关 →'}</button></div>\`;const opts=$('#opts');shuffle(lv.opts.slice()).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o.t;b.onclick=()=>answer(b,o,lv);opts.appendChild(b)});$('#nextBtn').onclick=()=>{state.idx===DATA.levels.length-1?showEnd():(state.idx++,renderLevel())};const prev=$('#prevBtn');if(prev)prev.onclick=()=>{state.idx--;renderLevel()}}
 function answer(btn,opt,lv){if(state.answered)return;state.answered=true;document.querySelectorAll('.opt').forEach(b=>{const o=lv.opts.find(x=>x.t===b.textContent);if(o&&o.c)b.classList.add('ok');else if(b===btn)b.classList.add('no')});const fb=$('#feedback');fb.innerHTML=(opt.c?'🌟 ':'💡 ')+lv.fb;fb.classList.add('show');if(opt.c){state.score++;scoreBadge.textContent='积分 '+state.score}$('#nextBtn').disabled=false}
 function showEnd(){renderSteps();document.querySelectorAll('.step').forEach(s=>s.classList.add('done'));const full=state.score===DATA.levels.length;scene.innerHTML='<div class="end"><div style="font-size:46px">'+(full?'🏅':'📖')+'</div><h2>'+(full?'阅读徽章到手':'闯关完成')+'</h2><p class="blurb">你获得 <b style="color:var(--gold)">'+state.score+' / '+DATA.levels.length+'</b> 分。</p><div class="create"><h3>最后的创作任务：把阅读变成一张图</h3><p>请写一段图像提示词，包含"谁、在哪里、做什么、画面颜色或心情"。</p><div class="prompt-row"><input id="imagePrompt" value="《'+DATA.item.title+'》中我最想画的一幕，儿童绘本风格，温暖光线"><button class="btn btn-primary" id="imageBtn">生成我的阅读插画</button></div><div class="image-box" id="imageBox"><img id="imageResult" alt="阅读插画"><div class="image-caption" id="imageCaption"></div></div></div><div class="nav"><button class="btn btn-ghost" id="againBtn">再玩一次</button></div></div>';$('#againBtn').onclick=()=>{state={idx:0,score:0,answered:false};renderLevel()};$('#imageBtn').onclick=generateImage}
 const AGNES_CFG={key:'${agnesKey}',base:'${agnesBase}',model:'${agnesModel}'};
@@ -769,17 +942,14 @@ updatePreview = function() {
   if (!game) {
     els.previewFrame.removeAttribute('src');
     els.openLink.removeAttribute('href');
-    els.practiceBtn.removeAttribute('href');
     return;
   }
-  if (game.blobUrl) {
+  if (game.blobUrl || (game.url && game.url.startsWith('/'))) {
     els.previewFrame.src = game.url;
     els.openLink.href = game.url;
-    els.practiceBtn.removeAttribute('href');
   } else {
     els.previewFrame.src = `./${game.url}`;
     els.openLink.href = `./${game.url}`;
-    updatePracticeLink(game);
   }
 };
 
