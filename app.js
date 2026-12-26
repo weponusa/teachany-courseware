@@ -541,11 +541,12 @@ function escapeAttr(value) {
    ✨ 自制游戏模块 — 自选书目 → AI 生成闯关游戏
    ═══════════════════════════════════════════════════════ */
 
-const AGNES_LLM = {
-  key: 'sk-sizYW5qbTggzJ2liRgzJ9wj7IYGajALpUBtvzOfY86h1BqRE',
-  base: 'https://apihub.agnes-ai.com/v1',
-  model: 'agnes-2.0-flash',
-  imageModel: 'agnes-image-2.1-flash',
+/* 免费模型走站内代理（Cloudflare Workers AI：flux-1-schnell 生图 + llama-4-scout 文本），
+   前端不暴露任何密钥；旧 Agnes 直连已停用（账号受限）。 */
+const AI_PROXY = {
+  text: '/api/ai/text',
+  image: '/api/ai/image',
+  store: '/api/game-images',
 };
 
 /* ─── 预设书目库 ─── */
@@ -710,7 +711,9 @@ async function generateCustomGames() {
       <span class="progress-bar"><span class="progress-fill" style="width:${Math.round((done - 0.5) / total * 100)}%"></span></span>`;
 
     try {
-      const levels = await generateLevelsForBook(book);
+      const levels = await generateLevelsForBook(book, (cur, totalLv) => {
+        status.innerHTML = `⏳ 正在为《${escapeHtml(book.title)}》生成闯关题目 ${cur + 1}/${totalLv}… (${done}/${total})<br><small>请勿关闭此窗口</small>`;
+      });
       status.innerHTML = `⏳ 《${escapeHtml(book.title)}》题目完成，正在生成插画… (${done}/${total})<br><small>请勿关闭此窗口</small>`;
       await generateLevelImagesForBrowser(levels, (cur, totalLv) => {
         status.innerHTML = `⏳ 《${escapeHtml(book.title)}》插画 ${cur}/${totalLv}… (${done}/${total})<br><small>请勿关闭此窗口</small>`;
@@ -809,94 +812,178 @@ function parseLooseJson(raw) {
   return null;
 }
 
-/* 带重试的生成入口：模型偶发输出坏 JSON，重试 + 修复双保险 */
-async function generateLevelsForBook(book) {
-  const MAX_ATTEMPTS = 3;
-  let lastErr;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      return await generateLevelsOnce(book);
-    } catch (e) {
-      lastErr = e;
-      console.warn(`《${book.title}》第 ${attempt}/${MAX_ATTEMPTS} 次生成失败: ${e.message}`);
-      if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, 600 * attempt));
-    }
-  }
-  throw lastErr;
-}
+/* 逐关生成：单关输出短（~300 token，模型 3 秒返回），比一次生成 5 关更稳更快 */
+const LEVEL_COUNT = 5;
+const LEVEL_FOCUS = [
+  '故事开头：主要人物登场、最初的相遇或背景',
+  '故事发展：主人公遇到的困难、挑战或心愿',
+  '故事推进：一次重要的尝试、转折或波折',
+  '故事高潮：全书最关键、最紧张的时刻',
+  '故事结局：问题如何解决，以及故事想传达的主题',
+];
 
-async function generateLevelsOnce(book) {
+function buildLevelPrompt(book, idx) {
   const difficultyHint = book.grade <= 2 ? '适合1-2年级学生，题目简单有趣，选项字数控制在6字以内' :
     book.grade <= 4 ? '适合3-4年级学生，题目考察阅读理解和推理能力' :
     '适合5-6年级学生，题目可以考察深层理解、人物分析、主题思考';
 
-  const prompt = `你是小学语文阅读教学专家。请根据下面的书籍信息，设计5道闯关阅读理解选择题。
+  return `你是小学语文阅读教学专家。请根据下面的书籍信息，设计闯关游戏的第 ${idx + 1} 关（共 ${LEVEL_COUNT} 关）。
 
 书名：${book.title}
 作者：${book.author || '未知'}
 ${book.brief ? '简介：' + book.brief : ''}
 难度要求：${difficultyHint}
+本关侧重：${LEVEL_FOCUS[idx]}
 
 要求：
-1. 每关围绕书中一个精彩场景或关键情节
+1. 本关围绕书中一个精彩场景或关键情节，与其它关卡的情节不要重复
 2. 故事叙述要生动有画面感，50-80字
-3. 每题4个选项，正好1个正确
+3. 每题4个选项，正好1个正确，正确项的内容不要总是排在第一
 4. 反馈解说要有知识性和趣味性，30-60字
-5. img字段写英文图像提示词，描述该场景的儿童绘本插画
+5. img 字段写英文图像提示词，描述该场景的儿童绘本插画
 6. 中文字段内严禁出现英文双引号，需要强调时用中文书名号《》或直角引号「」
 
-严格输出JSON数组，不要任何其他文字：
-[{"tag":"第 1 关 · 场景标题","img":"英文图像提示词","story":"场景叙述","q":"选择题","hint":"提示","opts":[{"t":"选项","c":true},{"t":"选项","c":false},{"t":"选项","c":false},{"t":"选项","c":false}],"fb":"反馈"}]`;
+只输出一个 JSON 对象，不要任何其他文字，不要 markdown 代码块：
+{"tag":"第 ${idx + 1} 关 · 场景标题","img":"英文图像提示词","story":"场景叙述","q":"选择题题干","hint":"提示","opts":[{"t":"选项","c":true},{"t":"选项","c":false},{"t":"选项","c":false},{"t":"选项","c":false}],"fb":"反馈"}`;
+}
 
-  const resp = await fetch(`${AGNES_LLM.base}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${AGNES_LLM.key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: AGNES_LLM.model,
-      messages: [
-        { role: 'system', content: '你是小学语文教学专家，只输出JSON数组，不输出任何其他内容。' },
-        { role: 'user', content: prompt }
-      ],
-      temperature: 0.7,
-      max_tokens: 4000,
-    }),
-  });
+function normalizeLevel(lv, idx) {
+  if (!lv || typeof lv !== 'object') throw new Error('关卡数据不完整');
+  if (!lv.q || !lv.story || !Array.isArray(lv.opts) || lv.opts.length < 3) {
+    throw new Error('关卡数据不完整');
+  }
+  const ring = ['①', '②', '③', '④'];
+  let taken = 0;
+  const opts = lv.opts.slice(0, 4).map((o) => {
+    const t = typeof o === 'string' ? o : String(o && o.t != null ? o.t : '');
+    const c = !!(o && o.c) && taken === 0;
+    if (c) taken = 1;
+    return { t, c };
+  }).filter((o) => o.t);
+  if (opts.length < 3) throw new Error('关卡选项不完整');
+  if (!opts.some((o) => o.c)) opts[0].c = true;
 
-  if (!resp.ok) throw new Error(`AI接口错误 ${resp.status}`);
-  const data = await resp.json();
-  const text = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  let tag = String(lv.tag || '').trim();
+  if (!new RegExp('^第\\s*' + (idx + 1) + '\\s*关').test(tag)) {
+    tag = `第 ${idx + 1} 关 · ${tag.replace(/^第\s*\d+\s*关[·\s]*/, '') || '阅读场景'}`;
+  }
+  return {
+    tag,
+    img: String(lv.img || `Children storybook illustration for the scene: ${book_title_hint(lv)}`).trim(),
+    story: String(lv.story).trim(),
+    q: String(lv.q).trim(),
+    hint: String(lv.hint || '').trim(),
+    opts,
+    fb: String(lv.fb || '').trim(),
+  };
+}
 
-  // 解析 JSON：模型偶发输出未转义引号，先直接解析，失败则修复后再解析
-  let levels;
-  const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\[[\s\S]*\])/);
-  if (!jsonMatch) throw new Error('AI返回格式异常');
-  levels = parseLooseJson(jsonMatch[1]);
-  if (!levels) throw new Error('AI返回的JSON无法解析');
+function book_title_hint(lv) {
+  return String(lv && lv.tag ? lv.tag : 'reading scene').slice(0, 80);
+}
 
-  // 校验
-  if (!Array.isArray(levels) || levels.length < 3) throw new Error('生成关卡数不足');
-  levels = levels.slice(0, 5); // 最多5关
-  for (const lv of levels) {
-    if (!lv.tag || !lv.q || !Array.isArray(lv.opts) || lv.opts.length < 3) {
-      throw new Error('关卡数据不完整');
+async function generateOneLevel(book, idx) {
+  const MAX_ATTEMPTS = 3;
+  let lastErr;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const resp = await fetch(AI_PROXY.text, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: '你是小学语文教学专家，只输出JSON对象，不输出任何其他内容。' },
+            { role: 'user', content: buildLevelPrompt(book, idx) },
+          ],
+          temperature: 0.7,
+          max_tokens: 900,
+        }),
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.message || `AI接口错误 ${resp.status}`);
+      }
+      const data = await resp.json();
+      const text = data.content || '';
+      const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*\})/);
+      if (!jsonMatch) throw new Error('AI返回格式异常');
+      const obj = parseLooseJson(jsonMatch[1]);
+      if (!obj) throw new Error('AI返回的JSON无法解析');
+      return normalizeLevel(obj, idx);
+    } catch (e) {
+      lastErr = e;
+      console.warn(`《${book.title}》第 ${idx + 1} 关第 ${attempt}/${MAX_ATTEMPTS} 次生成失败: ${e.message}`);
+      if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, 500 * attempt));
     }
+  }
+  throw lastErr;
+}
+
+/** 带进度回调的题目生成入口：逐关生成，单关失败自动重试 */
+async function generateLevelsForBook(book, onProgress) {
+  const levels = [];
+  for (let i = 0; i < LEVEL_COUNT; i++) {
+    if (onProgress) onProgress(i, LEVEL_COUNT);
+    levels.push(await generateOneLevel(book, i));
   }
   return levels;
 }
 
 async function agnesImageUrl(prompt) {
-  const finalPrompt = prompt + '，儿童绘本插画，温暖光线，适合小学生阅读分享，无文字';
-  const resp = await fetch(`${AGNES_LLM.base}/images/generations`, {
+  const resp = await fetch(AI_PROXY.image, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${AGNES_LLM.key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: AGNES_LLM.imageModel, prompt: finalPrompt, n: 1, size: '1024x1024' }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt }),
   });
-  if (!resp.ok) throw new Error(`生图失败 ${resp.status}`);
+  if (!resp.ok) {
+    const errData = await resp.json().catch(() => ({}));
+    throw new Error(errData.message || `生图失败 ${resp.status}`);
+  }
   const data = await resp.json();
-  const item = (data.data && data.data[0]) || {};
-  if (item.url) return item.url;
-  if (item.b64_json) return 'data:image/png;base64,' + item.b64_json;
+  if (data.url) return data.url;
+  if (data.b64_json) return 'data:image/jpeg;base64,' + data.b64_json;
   throw new Error('生图返回为空');
+}
+
+/** 浏览器端压缩（最长边 768，webp），再上传到 KV 获得短链接，避免大段 base64 塞进游戏 HTML */
+function compressImage(dataUrl, maxSide = 768, quality = 0.82) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(img.width || maxSide, img.height || maxSide));
+        const w = Math.max(1, Math.round((img.width || maxSide) * scale));
+        const h = Math.max(1, Math.round((img.height || maxSide) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        const out = canvas.toDataURL('image/webp', quality);
+        resolve(out.startsWith('data:image/webp') ? out : canvas.toDataURL('image/jpeg', quality));
+      } catch (_) {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function storeGameImage(dataUrl) {
+  // 服务端已存入 KV 返回的短链接 / 远程链接：直接使用，不再中转
+  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
+  try {
+    const small = await compressImage(dataUrl);
+    const resp = await fetch(AI_PROXY.store, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: small }),
+    });
+    if (!resp.ok) return dataUrl;
+    const data = await resp.json();
+    return data.ok && data.url ? data.url : dataUrl;
+  } catch (_) {
+    return dataUrl;
+  }
 }
 
 async function generateLevelImagesForBrowser(levels, onProgress) {
@@ -904,7 +991,8 @@ async function generateLevelImagesForBrowser(levels, onProgress) {
     if (levels[i].image || !levels[i].img) continue;
     if (onProgress) onProgress(i + 1, levels.length);
     try {
-      levels[i].image = await agnesImageUrl(levels[i].img);
+      const rawUrl = await agnesImageUrl(levels[i].img);
+      levels[i].image = await storeGameImage(rawUrl);
     } catch (err) {
       console.warn(`第 ${i + 1} 关插画失败:`, err);
     }
@@ -925,9 +1013,6 @@ function buildGameHtml(book, levels) {
   };
   const dataJson = JSON.stringify(dataObj);
   const safeTitle = escapeHtml(book.title);
-  const agnesKey = AGNES_LLM.key;
-  const agnesBase = AGNES_LLM.base;
-  const agnesModel = AGNES_LLM.imageModel;
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -943,7 +1028,7 @@ function buildGameHtml(book, levels) {
 <body>
 <canvas class="stars" id="stars"></canvas>
 <div class="wrap">
-  <div class="top"><div class="crest"><img src="assets/teachany-icon.webp" alt="TeachAny"></div><div class="title"><h1>${safeTitle}互动挑战</h1><p>${book.grade}年级 · 自选书目 · ${escapeHtml(book.author || '未知')}</p></div><span class="badge" id="scoreBadge">积分 0</span></div>
+  <div class="top"><div class="crest"><img src="/assets/teachany-icon.webp" alt="TeachAny"></div><div class="title"><h1>${safeTitle}互动挑战</h1><p>${book.grade}年级 · 自选书目 · ${escapeHtml(book.author || '未知')}</p></div><span class="badge" id="scoreBadge">积分 0</span></div>
   <div class="steps" id="steps"></div>
   <div class="card" id="scene"></div>
 </div>
@@ -956,8 +1041,8 @@ function renderSteps(){steps.innerHTML='';DATA.levels.forEach((_,i)=>{const d=do
 function renderLevel(){renderSteps();scoreBadge.textContent='积分 '+state.score;state.answered=false;const lv=DATA.levels[state.idx];const hasImg=lv.image||lv.img;const imgHtml=hasImg?\`<div class="stage"><div class="loading">正在打开阅读插画…</div><img alt="场景插画" src="\${lv.image||''}" onerror="(async()=>{try{this.src=await agnesImage(lv.img||'reading scene')}catch(e){if(this.previousElementSibling)this.previousElementSibling.textContent='插画加载失败，继续答题吧～'}})()" onload="if(this.previousElementSibling)this.previousElementSibling.remove()"></div>\`:'';scene.innerHTML=\`<span class="scene-tag">\${lv.tag}</span>\${imgHtml}<p class="story">\${lv.story}</p><div class="qbox"><p class="q">\${lv.q}</p><p class="hint">\${lv.hint}</p><div class="opts" id="opts"></div><div class="feedback" id="feedback"></div></div><div class="nav"><button class="btn btn-ghost" id="prevBtn" \${state.idx===0?'style="display:none"':''}>← 上一关</button><button class="btn btn-primary" id="nextBtn" disabled>\${state.idx===DATA.levels.length-1?'查看结果 ✦':'下一关 →'}</button></div>\`;const opts=$('#opts');shuffle(lv.opts.slice()).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o.t;b.onclick=()=>answer(b,o,lv);opts.appendChild(b)});$('#nextBtn').onclick=()=>{state.idx===DATA.levels.length-1?showEnd():(state.idx++,renderLevel())};const prev=$('#prevBtn');if(prev)prev.onclick=()=>{state.idx--;renderLevel()}}
 function answer(btn,opt,lv){if(state.answered)return;state.answered=true;document.querySelectorAll('.opt').forEach(b=>{const o=lv.opts.find(x=>x.t===b.textContent);if(o&&o.c)b.classList.add('ok');else if(b===btn)b.classList.add('no')});const fb=$('#feedback');fb.innerHTML=(opt.c?'🌟 ':'💡 ')+lv.fb;fb.classList.add('show');if(opt.c){state.score++;scoreBadge.textContent='积分 '+state.score}$('#nextBtn').disabled=false}
 function showEnd(){renderSteps();document.querySelectorAll('.step').forEach(s=>s.classList.add('done'));const full=state.score===DATA.levels.length;scene.innerHTML='<div class="end"><div style="font-size:46px">'+(full?'🏅':'📖')+'</div><h2>'+(full?'阅读徽章到手':'闯关完成')+'</h2><p class="blurb">你获得 <b style="color:var(--gold)">'+state.score+' / '+DATA.levels.length+'</b> 分。</p><div class="create"><h3>最后的创作任务：把阅读变成一张图</h3><p>请写一段图像提示词，包含"谁、在哪里、做什么、画面颜色或心情"。</p><div class="prompt-row"><input id="imagePrompt" value="《'+DATA.item.title+'》中我最想画的一幕，儿童绘本风格，温暖光线"><button class="btn btn-primary" id="imageBtn">生成我的阅读插画</button></div><div class="image-box" id="imageBox"><img id="imageResult" alt="阅读插画"><div class="image-caption" id="imageCaption"></div></div></div><div class="nav"><button class="btn btn-ghost" id="againBtn">再玩一次</button></div></div>';$('#againBtn').onclick=()=>{state={idx:0,score:0,answered:false};renderLevel()};$('#imageBtn').onclick=generateImage}
-const AGNES_CFG={key:'${agnesKey}',base:'${agnesBase}',model:'${agnesModel}'};
-async function agnesImage(prompt){const finalPrompt=prompt+'，儿童绘本插画，温暖光线，适合小学生阅读分享，无文字';const r=await fetch(AGNES_CFG.base+'/images/generations',{method:'POST',headers:{Authorization:'Bearer '+AGNES_CFG.key,'Content-Type':'application/json'},body:JSON.stringify({model:AGNES_CFG.model,prompt:finalPrompt,n:1,size:'1024x1024'})});if(!r.ok)throw new Error('生图失败 '+r.status);const d=await r.json();const item=(d.data&&d.data[0])||{};if(item.url)return item.url;if(item.b64_json)return 'data:image/png;base64,'+item.b64_json;throw new Error('生图返回为空')}
+const IMG_API='/api/ai/image';
+async function agnesImage(prompt){const finalPrompt=prompt+'，儿童绘本插画，温暖光线，适合小学生阅读分享，无文字';const r=await fetch(IMG_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:finalPrompt})});if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.message||('生图失败 '+r.status))}const d=await r.json();if(d.url)return d.url;if(d.b64_json)return 'data:image/jpeg;base64,'+d.b64_json;throw new Error('生图返回为空')}
 async function generateImage(){const input=$('#imagePrompt');const prompt=(input.value||'').trim();if(!prompt){input.focus();return}const img=$('#imageResult'),box=$('#imageBox'),caption=$('#imageCaption'),btn=$('#imageBtn');box.style.display='block';caption.textContent='正在生成阅读插画…';btn.disabled=true;try{img.src=await agnesImage(prompt);caption.textContent='提示词：'+prompt}catch(e){caption.textContent='生图失败：'+e.message}finally{btn.disabled=false}}
 (function stars(){const c=$('#stars'),x=c.getContext('2d');function rs(){c.width=innerWidth;c.height=innerHeight}rs();addEventListener('resize',rs);const st=[];for(let i=0;i<80;i++)st.push({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.4+.3,a:Math.random()});(function draw(){x.clearRect(0,0,c.width,c.height);st.forEach(s=>{s.a+=(Math.random()-.5)*.05;if(s.a<.1)s.a=.1;if(s.a>1)s.a=1;x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fillStyle='rgba(231,198,107,'+(s.a*.65)+')';x.fill()});requestAnimationFrame(draw)})()})();
 renderLevel();
