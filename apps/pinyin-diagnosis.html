@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拼音闯关 · 薄弱点诊断</title>
+<style>
+  :root{
+    --bg:#f4f7fc; --card:#ffffff; --ink:#1e293b; --muted:#64748b;
+    --line:#e2e8f0; --blue:#2563eb; --blue-soft:#eff6ff;
+    --green:#16a34a; --green-soft:#f0fdf4;
+    --amber:#d97706; --amber-soft:#fffbeb;
+    --red:#dc2626; --red-soft:#fef2f2;
+    --shadow:0 10px 30px rgba(30,41,59,.07);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.6;min-height:100vh;padding:20px 14px 48px}
+  .wrap{max-width:860px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:28px}
+  .hide{display:none !important}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;letter-spacing:-1px}
+  .brand h1{font-size:20px;font-weight:800;letter-spacing:.2px}
+  .brand p{font-size:12px;color:var(--muted)}
+  .tools{display:flex;gap:8px;align-items:center}
+  .icon-btn{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:10px;
+    padding:7px 11px;font-size:13px;cursor:pointer;transition:.15s}
+  .icon-btn:hover{border-color:var(--blue);color:var(--blue)}
+  .icon-btn.on{background:var(--blue-soft);border-color:#bfdbfe;color:var(--blue)}
+
+  /* 首页 */
+  .hero{display:grid;grid-template-columns:1.25fr .75fr;gap:24px;align-items:center}
+  @media(max-width:680px){.hero{grid-template-columns:1fr}}
+  .hero h2{font-size:27px;line-height:1.35;margin-bottom:10px;font-weight:800}
+  .hero h2 span{color:var(--blue)}
+  .hero p{color:var(--muted);font-size:15px;margin-bottom:18px}
+  .levels-mini{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+  .chip{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--blue-soft);color:#1d4ed8;font-weight:600}
+  .setting-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  .setting-row label{font-size:14px;font-weight:600;color:var(--ink)}
+  .seg{display:inline-flex;background:#f1f5f9;border-radius:12px;padding:4px;gap:3px}
+  .seg button{border:0;background:transparent;padding:7px 15px;border-radius:9px;font-size:14px;
+    font-weight:600;color:var(--muted);cursor:pointer;transition:.15s}
+  .seg button.active{background:#fff;color:var(--blue);box-shadow:0 2px 8px rgba(15,23,42,.08)}
+  .btn{border:0;border-radius:13px;padding:13px 24px;font-size:16px;font-weight:700;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  .btn-primary{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.25)}
+  .btn-primary:hover{background:#1d4ed8;transform:translateY(-1px)}
+  .btn-ghost{background:#f1f5f9;color:var(--ink)}
+  .btn-ghost:hover{background:#e2e8f0}
+  .btn-amber{background:var(--amber);color:#fff}
+  .btn-amber:hover{background:#b45309}
+  .side{background:linear-gradient(160deg,#eff6ff,#f8fafc);border:1px solid #dbeafe;border-radius:16px;padding:20px}
+  .side h3{font-size:14px;color:#1e40af;margin-bottom:12px;font-weight:800}
+  .side ul{list-style:none;display:grid;gap:9px}
+  .side li{font-size:13px;color:#475569;display:flex;gap:8px;align-items:flex-start}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none;margin-top:7px}
+
+  /* 测试页 */
+  .quiz-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap}
+  .lv-badge{display:inline-flex;align-items:center;gap:8px;background:var(--blue-soft);color:#1d4ed8;
+    font-weight:800;font-size:14px;padding:7px 14px;border-radius:999px}
+  .lv-dots{display:flex;gap:5px}
+  .lv-dots i{width:10px;height:10px;border-radius:50%;background:#e2e8f0;display:block}
+  .lv-dots i.done{background:var(--green)}
+  .lv-dots i.now{background:var(--blue);box-shadow:0 0 0 4px #dbeafe}
+  .star-box{display:flex;align-items:center;gap:6px;font-weight:800;color:var(--amber);font-size:15px}
+  .star-box svg{width:18px;height:18px;fill:var(--amber)}
+  .bar{height:9px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-bottom:24px}
+  .bar>div{height:100%;background:linear-gradient(90deg,#60a5fa,#2563eb);border-radius:99px;transition:width .35s ease}
+  .q-meta{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+  .tag{font-size:12px;font-weight:700;color:var(--muted);background:#f1f5f9;padding:4px 10px;border-radius:8px}
+  .tag.dim{color:#1d4ed8;background:var(--blue-soft)}
+  .q-text{font-size:34px;font-weight:800;text-align:center;letter-spacing:1px;padding:26px 10px 24px;
+    background:#f8fafc;border:1px solid var(--line);border-radius:16px;margin-bottom:8px;word-break:break-word}
+  .q-text.small{font-size:21px;line-height:1.55;letter-spacing:0}
+  .q-sub{text-align:center;font-size:13px;color:var(--muted);margin-bottom:18px;min-height:20px}
+  .speak{border:1px solid #bfdbfe;background:var(--blue-soft);color:#1d4ed8;border-radius:9px;
+    padding:3px 10px;font-size:12px;cursor:pointer;font-weight:600}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.opts{grid-template-columns:1fr}}
+  .opt{position:relative;text-align:left;border:2px solid var(--line);background:#fff;border-radius:14px;
+    padding:16px 16px 16px 48px;font-size:21px;font-weight:700;cursor:pointer;transition:.15s;color:var(--ink);font-family:inherit}
+  .opt:hover:not(:disabled){border-color:var(--blue);background:#f8fbff}
+  .opt .key{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:24px;height:24px;
+    border-radius:7px;background:#f1f5f9;color:var(--muted);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .opt.small{font-size:16px;padding:14px 14px 14px 44px;line-height:1.45}
+  .opt.correct{border-color:var(--green);background:var(--green-soft);color:#15803d}
+  .opt.correct .key{background:var(--green);color:#fff}
+  .opt.wrong{border-color:var(--red);background:var(--red-soft);color:#b91c1c}
+  .opt.wrong .key{background:var(--red);color:#fff}
+  .opt:disabled{cursor:default}
+  .feedback{margin-top:18px;border-radius:14px;padding:16px 18px;font-size:14px;display:flex;gap:12px;align-items:flex-start}
+  .feedback.ok{background:var(--green-soft);border:1px solid #bbf7d0}
+  .feedback.no{background:var(--red-soft);border:1px solid #fecaca}
+  .feedback .mark{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+    font-weight:900;color:#fff;font-size:15px}
+  .feedback.ok .mark{background:var(--green)}
+  .feedback.no .mark{background:var(--red)}
+  .feedback b{display:block;margin-bottom:3px;font-size:15px}
+  .feedback p{color:#475569}
+  .next-row{display:flex;justify-content:flex-end;margin-top:18px}
+
+  /* 报告 */
+  .score-hero{display:flex;align-items:center;gap:24px;padding:22px 24px;border-radius:16px;
+    background:linear-gradient(135deg,#eff6ff,#f8fafc);border:1px solid #dbeafe;flex-wrap:wrap}
+  .score-num{font-size:54px;font-weight:900;line-height:1;color:var(--blue);letter-spacing:-2px}
+  .score-num small{font-size:20px;color:var(--muted);font-weight:600;letter-spacing:0}
+  .score-hero h2{font-size:22px;font-weight:800;margin-bottom:4px}
+  .score-hero p{font-size:14px;color:var(--muted)}
+  .score-side{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 16px;text-align:center;min-width:86px}
+  .stat b{display:block;font-size:20px;font-weight:800}
+  .stat span{font-size:12px;color:var(--muted)}
+  h3.sec{font-size:17px;font-weight:800;margin:26px 0 12px;display:flex;align-items:center;gap:9px}
+  h3.sec::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--blue)}
+  .dim-row{display:grid;grid-template-columns:126px 1fr 56px;gap:12px;align-items:center;margin-bottom:11px;font-size:14px}
+  @media(max-width:520px){.dim-row{grid-template-columns:98px 1fr 48px;font-size:13px}}
+  .dim-name{font-weight:700}
+  .dim-track{height:12px;border-radius:99px;background:#f1f5f9;overflow:hidden}
+  .dim-fill{height:100%;border-radius:99px;transition:width .6s ease}
+  .dim-fill.good{background:var(--green)}
+  .dim-fill.mid{background:var(--amber)}
+  .dim-fill.bad{background:var(--red)}
+  .dim-val{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+  .weak-card{background:var(--amber-soft);border:1px solid #fde68a;border-radius:14px;padding:16px 18px;margin-bottom:10px}
+  .weak-card h4{font-size:15px;font-weight:800;color:#92400e;margin-bottom:6px}
+  .weak-card p{font-size:13.5px;color:#78350f}
+  .allgood{background:var(--green-soft);border:1px solid #bbf7d0;border-radius:14px;padding:16px 18px;color:#166534;font-size:14px}
+  .wrong-item{border:1px solid var(--line);border-radius:12px;padding:13px 16px;margin-bottom:9px;background:#fff}
+  .wrong-item summary{cursor:pointer;font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .wrong-item summary .w-q{font-size:17px}
+  .wrong-item .ans{font-size:13px;color:var(--muted);margin-top:8px}
+  .wrong-item .ans .bad{color:var(--red);font-weight:700}
+  .wrong-item .ans .good{color:var(--green);font-weight:700}
+  .wrong-item .exp{font-size:13px;color:#475569;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
+  .hist{width:100%;border-collapse:collapse;font-size:13px}
+  .hist th,.hist td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  .hist th{color:var(--muted);font-weight:700;font-size:12px}
+  .foot{text-align:center;font-size:12px;color:var(--muted);margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">拼</div>
+      <div><h1>拼音闯关 · 薄弱点诊断</h1><p>四年级适用 · 五级递增 · 六维定位</p></div>
+    </div>
+    <div class="tools">
+      <button class="icon-btn on" id="soundBtn" title="开关提示音">提示音 开</button>
+      <button class="icon-btn" id="homeBtn">返回首页</button>
+    </div>
+  </header>
+
+  <!-- 首页 -->
+  <section class="card" id="homeView">
+    <div class="hero">
+      <div>
+        <h2>先闯<span>五关</span>，再看清<br>拼音到底差在哪</h2>
+        <p>题目从声母韵母一路升到多音字与拼写规则，每答一题都记录所属知识点。结束后自动生成六维能力图、薄弱点清单和针对性练习建议。</p>
+        <div class="levels-mini">
+          <span class="chip">第1关 基础热身</span><span class="chip">第2关 词语辨析</span>
+          <span class="chip">第3关 易混进阶</span><span class="chip">第4关 规则综合</span><span class="chip">第5关 四年级易错</span>
+        </div>
+        <div class="setting-row">
+          <label>题量</label>
+          <div class="seg" id="countSeg">
+            <button data-n="15">15 题 · 快速</button>
+            <button data-n="20" class="active">20 题 · 推荐</button>
+            <button data-n="30">30 题 · 细致</button>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="startBtn">开始闯关</button>
+      </div>
+      <div class="side">
+        <h3>诊断覆盖 6 个维度</h3>
+        <ul>
+          <li><span class="dot"></span><span><b>声母辨析</b>：平翘舌、n/l、f/h、z/zh</span></li>
+          <li><span class="dot"></span><span><b>韵母辨析</b>：前后鼻音、an/ang、in/ing</span></li>
+          <li><span class="dot"></span><span><b>声调与轻声</b>：标调位置、二三四声、轻声</span></li>
+          <li><span class="dot"></span><span><b>拼写规则</b>：ü 去点、隔音符号、三拼音节</span></li>
+          <li><span class="dot"></span><span><b>拼读综合</b>：看拼音选词语</span></li>
+          <li><span class="dot"></span><span><b>多音字</b>：以义定音、语境辨读</span></li>
+        </ul>
+      </div>
+    </div>
+    <div id="homeHistory" class="hide" style="margin-top:24px;padding-top:18px;border-top:1px solid var(--line)">
+      <h3 class="sec">最近测试记录</h3>
+      <table class="hist"><thead><tr><th>时间</th><th>得分</th><th>题量</th><th>主要薄弱点</th></tr></thead><tbody id="homeHistBody"></tbody></table>
+    </div>
+  </section>
+
+  <!-- 测试页 -->
+  <section class="card hide" id="quizView">
+    <div class="quiz-head">
+      <div class="lv-badge" id="lvBadge">第 1 关 · 基础热身</div>
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="lv-dots" id="lvDots"></div>
+        <div class="star-box"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg><span id="starNum">0</span></div>
+      </div>
+    </div>
+    <div class="bar"><div id="progress" style="width:0%"></div></div>
+    <div class="q-meta"><span class="tag dim" id="qDim">声母辨析</span><span class="tag" id="qType">看汉字选拼音</span><span class="tag" id="qIndex">第 1 / 20 题</span></div>
+    <div class="q-text" id="qText"></div>
+    <div class="q-sub" id="qSub"></div>
+    <div class="opts" id="opts"></div>
+    <div id="feedbackBox"></div>
+    <div class="next-row"><button class="btn btn-primary hide" id="nextBtn">下一题</button></div>
+  </section>
+
+  <!-- 报告页 -->
+  <section class="card hide" id="reportView">
+    <div class="score-hero">
+      <div>
+        <div class="score-num"><span id="scoreNum">0</span><small> 分</small></div>
+      </div>
+      <div>
+        <h2 id="scoreTitle">拼音小达人</h2>
+        <p id="scoreDesc"></p>
+      </div>
+      <div class="score-side">
+        <div class="stat"><b id="statRight">0</b><span>答对</span></div>
+        <div class="stat"><b id="statWrong">0</b><span>答错</span></div>
+        <div class="stat"><b id="statCount">0</b><span>总题数</span></div>
+      </div>
+    </div>
+
+    <h3 class="sec">六维能力分布</h3>
+    <div id="dimChart"></div>
+
+    <h3 class="sec">薄弱点诊断与练习建议</h3>
+    <div id="weakList"></div>
+
+    <h3 class="sec">错题回顾（点击展开解析）</h3>
+    <div id="wrongList"></div>
+
+    <div class="actions">
+      <button class="btn btn-amber" id="focusBtn">只练薄弱项</button>
+      <button class="btn btn-primary" id="againBtn">重新完整测一次</button>
+      <button class="btn btn-ghost" id="backBtn">返回首页</button>
+    </div>
+
+    <div id="reportHistory" style="margin-top:24px">
+      <h3 class="sec">历次成绩</h3>
+      <table class="hist"><thead><tr><th>时间</th><th>得分</th><th>题量</th><th>主要薄弱点</th></tr></thead><tbody id="reportHistBody"></tbody></table>
+    </div>
+  </section>
+
+  <p class="foot">题库依据《义务教育语文课程标准》小学中年级拼音要求编排 · 结果仅用于家庭辅导参考</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var DIMS = ["shengmu","yunmu","tone","rule","pinyin2char","polyphone"];
+  var DIM_NAME = {
+    shengmu:"声母辨析", yunmu:"韵母辨析", tone:"声调与轻声",
+    rule:"拼写规则", pinyin2char:"拼读综合", polyphone:"多音字"
+  };
+  var KIND_NAME = {
+    h2p:"看汉字选拼音", p2h:"看拼音选汉字", rule:"规则与判断"
+  };
+  var LV_NAME = ["","基础热身","词语辨析","易混进阶","规则综合","四年级易错"];
+  var ADVICE = {
+    shengmu:"平翘舌（z/c/s 与 zh/ch/sh）、n/l、f/h 是四年级最集中的混淆点。建议每天 3 分钟做最小对立朗读：四—是、草—炒、牛—流、飞—灰；先让孩子听辨，再照镜子看舌尖位置（翘舌舌尖上翘抵硬腭前部，平舌舌尖抵下齿背）。",
+    yunmu:"前后鼻音（-n 与 -ng）失分通常成片出现。用对照词练：门—梦、陈—成、心—星、船—床、兰—狼。发音时提醒：前鼻音收尾舌尖抵上齿龈，后鼻音舌根抬起、口腔打开，可捏鼻感受共鸣差异。",
+    tone:"重点两项：一是标调位置口诀「有 a 找 a，没 a 找 o、e，i、u 并列标在后」，专门练 iu（liù、jiǔ）与 ui（shuǐ、duì）；二是轻声，练「爸爸、桌子、朋友、衣服、窗户」，告诉孩子轻声不标调、读得又轻又短。",
+    rule:"把三条硬规则做成卡片反复过：① j/q/x/y 后 ü 省写两点（ju、qu、xu、yu），n/l 后必须保留（nǚ、lǜ）；② a/o/e 开头的音节接在前一音节后要加隔音符号（xī'ān、pí'ǎo、fāng'àn）；③ j/q/x 后写作 u 的音其实是 ü。",
+    pinyin2char:"看拼音选词是拼读、声调、词汇量的综合体现。把错词抄两遍，逐音节标出声母和韵母，练「先定声调、再想词义」；尤其注意前后鼻音和平翘舌造成的选字错误。",
+    polyphone:"多音字要「以义定音」，不要凭感觉：长（cháng 长短 / zhǎng 长大）、乐（lè 快乐 / yuè 音乐）、行（xíng 行走 / háng 银行）、发（fā 发现 / fà 头发）、觉（jué 觉得 / jiào 睡觉）。建议每错一个就做一组两词对比卡。"
+  };
+
+  // 题库：l=难度级别, d=维度, k=题型, q=题干, o=选项, a=正确项下标, e=解析
+  var BANK = [
+    // ===== 第 1 关 基础热身 =====
+    {l:1,d:"shengmu",k:"h2p",q:"四",o:["sì","shì","sī","shī"],a:0,e:"s 是平舌音，sh 是翘舌音。「四」读 sì。"},
+    {l:1,d:"shengmu",k:"h2p",q:"牛",o:["niú","liú","nǐu","líu"],a:0,e:"n 是鼻音，l 是边音。「牛」声母是 n，读 niú。"},
+    {l:1,d:"shengmu",k:"h2p",q:"山",o:["sān","shān","sāng","shāng"],a:1,e:"「山」是翘舌音 sh + 前鼻音 an，读 shān。"},
+    {l:1,d:"shengmu",k:"h2p",q:"草",o:["cǎo","chǎo","cāo","chāo"],a:0,e:"「草」是平舌音 c，读 cǎo；chǎo 是「炒」。"},
+    {l:1,d:"yunmu",k:"h2p",q:"门",o:["mén","méng","mín","míng"],a:0,e:"en 是前鼻音，eng 是后鼻音。「门」读 mén。"},
+    {l:1,d:"yunmu",k:"h2p",q:"星",o:["xīng","xīn","xìng","xìn"],a:0,e:"「星」是后鼻音 ing，第一声 xīng。"},
+    {l:1,d:"yunmu",k:"h2p",q:"蓝",o:["lán","láng","nán","náng"],a:0,e:"「蓝」声母 l、前鼻音 an，读 lán。"},
+    {l:1,d:"yunmu",k:"h2p",q:"风",o:["fēng","fēn","fóng","fén"],a:0,e:"「风」是后鼻音 eng，读 fēng；「分」读 fēn。"},
+    {l:1,d:"tone",k:"h2p",q:"水",o:["shuǐ","shuí","shūi","shuì"],a:0,e:"「水」读第三声 shuǐ；ui 并列时声调标在后一个元音 i 上。"},
+    {l:1,d:"tone",k:"h2p",q:"六",o:["liù","liū","lìu","liǔ"],a:0,e:"「六」读 liù；iu 并列时声调标在 u 上，不能写成 lìu。"},
+    {l:1,d:"tone",k:"rule",q:"「好」的正确拼音是？",o:["hǎo","hāo","hào","háo"],a:0,e:"「好」读第三声 hǎo；声调标在 a 上（有 a 先找 a）。"},
+    {l:1,d:"tone",k:"rule",q:"「mā、má、mǎ、mà」中，第三声是哪一个？",o:["mǎ","mā","má","mà"],a:0,e:"第一声 mā、第二声 má、第三声 mǎ、第四声 mà。"},
+    {l:1,d:"rule",k:"rule",q:"j、q、x 和 ü 相拼时，ü 上两点怎么办？",o:["要去掉两点","必须保留两点","改写成 u 且读「乌」","把 ü 删掉不写"],a:0,e:"j、q、x 只和 ü 拼、不和 u 拼，省写两点也不会混淆，如 jū（居）、qù（去）、xuě（雪）。"},
+    {l:1,d:"rule",k:"h2p",q:"鱼",o:["yú","yǘ","ǘ","yū"],a:0,e:"ü 单独成音节时前面加 y 并去掉两点，写作 yu，读 yú。"},
+    {l:1,d:"rule",k:"h2p",q:"月",o:["yuè","yüè","yuē","yè"],a:0,e:"y 与 ü 相拼去两点，写作 yuè。"},
+    {l:1,d:"pinyin2char",k:"p2h",q:"mā ma",o:["妈妈","马马","骂骂","麻麻"],a:0,e:"mā ma 是「妈妈」，第二个「妈」读轻声，不标调。"},
+    {l:1,d:"pinyin2char",k:"p2h",q:"shū běn",o:["书本","树本","书笨","叔本"],a:0,e:"shū běn 对应「书本」，注意「本」是前鼻音ěn。"},
+    {l:1,d:"pinyin2char",k:"p2h",q:"xué xiào",o:["学校","雪校","学笑","学效"],a:0,e:"xué xiào 对应「学校」；xué 中 ü 省写了两点。"},
+    {l:1,d:"pinyin2char",k:"p2h",q:"bà ba",o:["爸爸","把把","拔拔","坝坝"],a:0,e:"bà ba 对应「爸爸」，叠词后一字读轻声。"},
+    {l:1,d:"polyphone",k:"h2p",q:"快乐",o:["kuài lè","kuài yuè","kuǎi lè","kuài lě"],a:0,e:"「快乐」的「乐」读 lè；读 yuè 时用于「音乐」。"},
+    {l:1,d:"polyphone",k:"h2p",q:"长大",o:["zhǎng dà","cháng dà","zhǎng dài","cháng dài"],a:0,e:"「长大」的「长」读 zhǎng，表示生长；「长短」读 cháng。"},
+    {l:1,d:"polyphone",k:"h2p",q:"种子",o:["zhǒng zi","zhòng zi","zhōng zi","zhòng zǐ"],a:0,e:"「种子」的「种」读 zhǒng；「种地」读 zhòng。"},
+
+    // ===== 第 2 关 词语辨析 =====
+    {l:2,d:"shengmu",k:"h2p",q:"草丛",o:["cǎo cóng","chǎo cóng","cǎo chóng","chǎo chóng"],a:0,e:"「草」「丛」都是平舌音 c；「虫」才是翘舌 chóng。"},
+    {l:2,d:"shengmu",k:"h2p",q:"出租",o:["chū zū","cū zū","chū zhū","cū zhū"],a:0,e:"「出」翘舌 ch，「租」平舌 z；「猪」读 zhū。"},
+    {l:2,d:"shengmu",k:"h2p",q:"脑袋",o:["nǎo dài","lǎo dài","nǎo tài","lǎo tài"],a:0,e:"「脑」是鼻音 n，不是边音 l。"},
+    {l:2,d:"shengmu",k:"h2p",q:"奶奶",o:["nǎi nai","lǎi nai","nǎi nài","lǎi nài"],a:0,e:"「奶」鼻音 n；叠词「奶奶」后一字读轻声。"},
+    {l:2,d:"yunmu",k:"h2p",q:"安静",o:["ān jìng","ān jìn","āng jìng","āng jìn"],a:0,e:"「安」前鼻音 an，「静」后鼻音 jìng。"},
+    {l:2,d:"yunmu",k:"h2p",q:"朋友",o:["péng you","pén you","péng yōu","pén yōu"],a:0,e:"「朋」后鼻音 eng；「友」在「朋友」里读轻声 you。"},
+    {l:2,d:"yunmu",k:"h2p",q:"船头",o:["chuán tóu","chuáng tóu","cuán tóu","cuáng tóu"],a:0,e:"「船」翘舌 ch + 前鼻音 uan，读 chuán；「床」才读 chuáng。"},
+    {l:2,d:"yunmu",k:"h2p",q:"温度",o:["wēn dù","wēng dù","wēn dū","wēng dū"],a:0,e:"「温」前鼻音 ēn，「度」第四声 dù。"},
+    {l:2,d:"tone",k:"h2p",q:"祖国",o:["zǔ guó","zù guó","zǔ guǒ","zhǔ guó"],a:0,e:"「祖」第三声 zǔ（平舌），「国」第二声 guó。"},
+    {l:2,d:"tone",k:"rule",q:"「对」的正确拼音是？",o:["duì","duī","dùi","duǐ"],a:0,e:"ui 并列时声调标在后一个元音 i 上：duì。"},
+    {l:2,d:"tone",k:"h2p",q:"雪花",o:["xuě huā","xüě huā","xuè huā","xüè huā"],a:0,e:"「雪」读 xuě，j/q/x 后 ü 去两点；「花」第一声 huā。"},
+    {l:2,d:"tone",k:"h2p",q:"打球",o:["dǎ qiú","dá qiú","dǎ qiū","dà qiú"],a:0,e:"「打」第三声 dǎ，「球」第二声 qiú。"},
+    {l:2,d:"rule",k:"h2p",q:"女",o:["nǚ","nǔ","nüǚ","nū"],a:0,e:"n、l 与 ü 相拼时两点必须保留：nǚ（女）、lǜ（绿）。"},
+    {l:2,d:"rule",k:"h2p",q:"绿",o:["lù","lǜ","lū","nǜ"],a:1,e:"「绿」读 lǜ，l 后的 ü 两点不能省；lù 是「路」。"},
+    {l:2,d:"rule",k:"h2p",q:"去",o:["qù","qǜ","qū","qǔ"],a:0,e:"q 与 ü 相拼要省写两点，写作 qù，不写作 qǜ。"},
+    {l:2,d:"pinyin2char",k:"p2h",q:"zhǔn bèi",o:["准备","准背","桌备","准被"],a:0,e:"zhǔn bèi 对应「准备」，「准」是翘舌 zhǔn。"},
+    {l:2,d:"pinyin2char",k:"p2h",q:"pí láo",o:["疲劳","皮劳","疲捞","披劳"],a:0,e:"pí láo 对应「疲劳」，注意「劳」第二声 láo。"},
+    {l:2,d:"pinyin2char",k:"p2h",q:"bō làng",o:["波浪","波狼","拨浪","玻浪"],a:0,e:"bō làng 对应「波浪」，「浪」声母 l、后鼻音 ang。"},
+    {l:2,d:"polyphone",k:"h2p",q:"银行",o:["yín xíng","yín háng","yíng háng","yíng xíng"],a:1,e:"「银行」的「行」读 háng；「行走」读 xíng。"},
+    {l:2,d:"polyphone",k:"h2p",q:"好学",o:["hǎo xué","hào xué","hǎo xuè","hào xuè"],a:1,e:"「好学」指喜爱学习，「好」读 hào；「好人」读 hǎo。"},
+    {l:2,d:"polyphone",k:"rule",q:"「高兴地跑」中「地」的读音是？",o:["de","dì","dé","di"],a:0,e:"「地」用在动词前作状语时读轻声 de；「土地」读 dì。"},
+
+    // ===== 第 3 关 易混进阶 =====
+    {l:3,d:"shengmu",k:"h2p",q:"自己",o:["zì jǐ","zhì jǐ","zì jī","zhì jī"],a:0,e:"「自」平舌 zì，「己」第三声 jǐ。"},
+    {l:3,d:"shengmu",k:"h2p",q:"拿着",o:["ná zhe","lá zhe","ná zháo","lá zháo"],a:0,e:"「拿」鼻音 n；「着」作动态助词读轻声 zhe，不读 zháo。"},
+    {l:3,d:"shengmu",k:"h2p",q:"泥巴",o:["ní ba","lí ba","ní bā","lí bā"],a:0,e:"「泥」鼻音 n；「巴」在「泥巴」中读轻声 ba。"},
+    {l:3,d:"shengmu",k:"h2p",q:"四周",o:["sì zhōu","shì zhōu","sì zōu","shì zōu"],a:0,e:"「四」平舌 sì，「周」翘舌 zhōu。"},
+    {l:3,d:"yunmu",k:"h2p",q:"清晨",o:["qīng chén","qīn chén","qīng chéng","qīn chéng"],a:0,e:"「清」后鼻音 qīng，「晨」前鼻音 chén。"},
+    {l:3,d:"yunmu",k:"h2p",q:"朦胧",o:["méng lóng","mén lóng","méng lón","mén lón"],a:0,e:"「朦胧」两字都是后鼻音：méng lóng。"},
+    {l:3,d:"yunmu",k:"h2p",q:"性命",o:["xìng mìng","xìn mìng","xìng mìn","xìn mìn"],a:0,e:"「性」「命」都是后鼻音 ing / ing。"},
+    {l:3,d:"yunmu",k:"h2p",q:"翻身",o:["fān shēn","fāng shēn","fān shēng","fāng shēng"],a:0,e:"「翻」前鼻音 fān，「身」前鼻音 shēn。"},
+    {l:3,d:"tone",k:"h2p",q:"桌子",o:["zhuō zi","zhuō zǐ","zhuó zi","zuō zi"],a:0,e:"「子」作名词后缀读轻声 zi，不标调；「桌」翘舌 zhuō。"},
+    {l:3,d:"tone",k:"h2p",q:"衣服",o:["yī fu","yī fú","yī fū","yì fu"],a:0,e:"「服」在「衣服」中读轻声 fu。"},
+    {l:3,d:"tone",k:"h2p",q:"尾巴",o:["wěi ba","wéi ba","wěi bā","wèi ba"],a:0,e:"「尾」第三声 wěi，「巴」读轻声 ba。"},
+    {l:3,d:"tone",k:"rule",q:"「有 a 找 a，没 a 找 o、e」讲的是？",o:["声调标在哪里","声母怎么写","前后鼻音怎么分","轻声怎么读"],a:0,e:"这是标调位置口诀，完整说法是：有 a 标 a，没 a 标 o、e，i、u 并列标在后。"},
+    {l:3,d:"rule",k:"rule",q:"「皮袄」的正确拼写是？",o:["pí'ǎo","píǎo","pí-ǎo","pí ao"],a:0,e:"前一字以 a/o/e 开头时，为避免音节混淆要加隔音符号：pí'ǎo。"},
+    {l:3,d:"rule",k:"h2p",q:"窗户",o:["chuāng hu","chuāng hū","cuāng hu","chuāng hù"],a:0,e:"「窗」是三拼音节 chuāng；「户」在「窗户」中读轻声 hu。"},
+    {l:3,d:"pinyin2char",k:"p2h",q:"jūn yún",o:["均匀","军匀","君云","均云"],a:0,e:"jūn yún 对应「均匀」，「匀」第二声 yún。"},
+    {l:3,d:"pinyin2char",k:"p2h",q:"mǐn jié",o:["敏捷","敏结","民捷","悯捷"],a:0,e:"mǐn jié 对应「敏捷」，「敏」前鼻音，「捷」第二声。"},
+    {l:3,d:"pinyin2char",k:"p2h",q:"yáo huàng",o:["摇晃","摇幌","遥晃","摇皇"],a:0,e:"yáo huàng 对应「摇晃」，「晃」第四声 huàng。"},
+    {l:3,d:"polyphone",k:"h2p",q:"发现",o:["fà xiàn","fā xiàn","fā xiān","fà xiān"],a:1,e:"「发现」的「发」读 fā；「头发」读 fà。"},
+    {l:3,d:"polyphone",k:"h2p",q:"睡觉",o:["shuì jiào","shuì jué","shùi jiào","shuǐ jiào"],a:0,e:"「睡觉」的「觉」读 jiào；「觉得」读 jué。"},
+    {l:3,d:"polyphone",k:"h2p",q:"背包",o:["bèi bāo","bēi bāo","bèi bǎo","bēi bǎo"],a:1,e:"「背包」的「背」读 bēi（用背驮）；「背影」读 bèi。"},
+
+    // ===== 第 4 关 规则综合 =====
+    {l:4,d:"shengmu",k:"h2p",q:"似乎",o:["sì hū","shì hū","sì fu","shì fu"],a:0,e:"「似」平舌 sì，「乎」第一声 hū。"},
+    {l:4,d:"shengmu",k:"h2p",q:"师徒",o:["shī tú","sī tú","shī dú","sī dú"],a:0,e:"「师」翘舌 shī，「徒」第二声 tú。"},
+    {l:4,d:"shengmu",k:"h2p",q:"阻塞",o:["zǔ sè","zhǔ sè","zǔ shè","zhǔ shè"],a:0,e:"「阻」平舌 zǔ，「塞」在「阻塞」中读 sè。"},
+    {l:4,d:"yunmu",k:"h2p",q:"允许",o:["yǔn xǔ","yún xǔ","yǔn xū","yùn xǔ"],a:0,e:"「允」读 yǔn（ün 前鼻音），「许」读 xǔ。"},
+    {l:4,d:"yunmu",k:"h2p",q:"供应",o:["gōng yìng","gōng yìn","gōng yīng","gòng yìng"],a:0,e:"「供」第一声 gōng，「应」后鼻音 yìng。"},
+    {l:4,d:"yunmu",k:"h2p",q:"凌乱",o:["líng luàn","lín luàn","líng luǎn","lín luǎn"],a:0,e:"「凌」后鼻音 líng，「乱」前鼻音 luàn。"},
+    {l:4,d:"tone",k:"h2p",q:"纪念",o:["jì niàn","jǐ niàn","jì niān","jí niàn"],a:0,e:"「纪」第四声 jì，「念」第四声 niàn。"},
+    {l:4,d:"tone",k:"rule",q:"下列标调全部正确的一组是？",o:["jiǔ（九）、shuǐ（水）","jiǔ（九）、shǔi（水）","jǐu（九）、shuǐ（水）","jiū（九）、shuì（水）"],a:0,e:"iu 标在 u 上（jiǔ），ui 标在 i 上（shuǐ），口诀：i、u 并列标在后。"},
+    {l:4,d:"tone",k:"h2p",q:"号召",o:["hào zhào","háo zhào","hào zhāo","háo zhāo"],a:0,e:"「号」第四声 hào，「召」第四声 zhào（翘舌）。"},
+    {l:4,d:"rule",k:"h2p",q:"弯曲",o:["wān qū","wān qǔ","wāng qū","wāng qǔ"],a:0,e:"「弯」前鼻音 wān，「曲」第一声 qū（q 后 ü 去两点）。"},
+    {l:4,d:"rule",k:"rule",q:"「jū（居）」里的 u 实际是？",o:["ü，因 j 后省写两点","u，读作「乌」","ü，但本来应保留两点","o"],a:0,e:"j/q/x 后写作 u 的音实际是 ü，读音是「迂」而不是「乌」。"},
+    {l:4,d:"rule",k:"h2p",q:"旅途",o:["lǚ tú","lǔ tú","lǜ tú","lū tú"],a:0,e:"「旅」读 lǚ，l 后 ü 两点要保留；「绿」才是 lǜ。"},
+    {l:4,d:"pinyin2char",k:"p2h",q:"zhì huì",o:["智慧","志会","智惠","至慧"],a:0,e:"zhì huì 对应「智慧」，「慧」第四声 huì。"},
+    {l:4,d:"pinyin2char",k:"p2h",q:"càn làn",o:["灿烂","灿滥","粲烂","惨烂"],a:0,e:"càn làn 对应「灿烂」，均为前鼻音 + 第四声。"},
+    {l:4,d:"pinyin2char",k:"p2h",q:"fèng xì",o:["缝隙","逢隙","凤细","缝系"],a:0,e:"fèng xì 对应「缝隙」，「缝」在此读 fèng。"},
+    {l:4,d:"polyphone",k:"h2p",q:"重生",o:["chóng shēng","zhòng shēng","chōng shēng","chóng sēng"],a:0,e:"「重」表示「再一次」读 chóng；「重量」读 zhòng。"},
+    {l:4,d:"polyphone",k:"h2p",q:"出差",o:["chū chāi","chū chā","chū cāi","chū chà"],a:0,e:"「出差」的「差」读 chāi；「差别」读 chā，「差不多」读 chà。"},
+    {l:4,d:"polyphone",k:"h2p",q:"重量",o:["zhòng liàng","chóng liàng","zhòng liáng","chóng liáng"],a:0,e:"「重量」的「重」读 zhòng，「量」读 liàng。"},
+
+    // ===== 第 5 关 四年级易错 =====
+    {l:5,d:"shengmu",k:"h2p",q:"展现",o:["zhǎn xiàn","zǎn xiàn","zhǎn xàn","zǎn xàn"],a:0,e:"「展」翘舌 zhǎn，「现」前鼻音 xiàn。"},
+    {l:5,d:"shengmu",k:"h2p",q:"参差",o:["cēn cī","cān chā","cēn chā","cān cī"],a:0,e:"「参差」是固定读音 cēn cī，两个字都是易错读音。"},
+    {l:5,d:"shengmu",k:"h2p",q:"卓越",o:["zhuó yuè","zuó yuè","zhuó yue","zuó yue"],a:0,e:"「卓」翘舌 zhuó，「越」yuè（y 后 ü 去两点）。"},
+    {l:5,d:"yunmu",k:"h2p",q:"荧屏",o:["yíng píng","yín pín","yíng pín","yín píng"],a:0,e:"「荧」「屏」都是后鼻音：yíng píng。"},
+    {l:5,d:"yunmu",k:"h2p",q:"逊色",o:["xùn sè","xùn shè","xún sè","xùn sě"],a:0,e:"「逊」第四声 xùn、前鼻音；「色」平舌 sè。"},
+    {l:5,d:"yunmu",k:"h2p",q:"应届",o:["yīng jiè","yīn jiè","yīng jiē","yìn jiè"],a:0,e:"「应」后鼻音第一声 yīng，「届」第四声 jiè。"},
+    {l:5,d:"tone",k:"h2p",q:"给予",o:["jǐ yǔ","gěi yǔ","jī yǔ","jǐ yù"],a:0,e:"「给」在「给予」中读 jǐ，「予」读 yǔ。"},
+    {l:5,d:"tone",k:"h2p",q:"仍",o:["réng","rēng","rěng","rèng"],a:0,e:"「仍」读第二声 réng，后鼻音，不读 rēng。"},
+    {l:5,d:"tone",k:"h2p",q:"剔除",o:["tī chú","tì chú","tī cú","tí chú"],a:0,e:"「剔」第一声 tī，「除」翘舌第二声 chú。"},
+    {l:5,d:"rule",k:"rule",q:"「方案」的正确拼写是？",o:["fāng'àn","fāngàn","fāng-àn","fāng an"],a:0,e:"「方」以 ng 结尾、「案」以 a 开头，需加隔音符号：fāng'àn。"},
+    {l:5,d:"rule",k:"rule",q:"「ǖ、ǘ、ǚ、ǜ」中第四声是哪一个？",o:["ǜ","ǖ","ǘ","ǚ"],a:0,e:"ǖ 第一声、ǘ 第二声、ǚ 第三声、ǜ 第四声，声调标在 ü 的两点上方。"},
+    {l:5,d:"rule",k:"h2p",q:"居然",o:["jū rán","jū yán","jǖ rán","jù rán"],a:0,e:"「居」jū（j 后 ü 去两点），「然」第二声 rán。"},
+    {l:5,d:"pinyin2char",k:"p2h",q:"xiōng huái",o:["胸怀","兄怀","凶怀","胸坏"],a:0,e:"xiōng huái 对应「胸怀」，「胸」是三拼音节 xiōng。"},
+    {l:5,d:"pinyin2char",k:"p2h",q:"guī lǜ",o:["规律","归律","规绿","闺律"],a:0,e:"guī lǜ 对应「规律」，「律」lǜ 要保留两点。"},
+    {l:5,d:"pinyin2char",k:"p2h",q:"chàn dòng",o:["颤动","檀动","颤冻","战动"],a:0,e:"chàn dòng 对应「颤动」，「颤」翘舌 chàn。"},
+    {l:5,d:"polyphone",k:"h2p",q:"尽管",o:["jǐn guǎn","jìn guǎn","jǐn guān","jìn guān"],a:0,e:"「尽管」的「尽」读 jǐn；「尽力」读 jìn。"},
+    {l:5,d:"polyphone",k:"h2p",q:"装载",o:["zhuāng zài","zhuāng zǎi","zuāng zài","zhuāng zhài"],a:0,e:"「装载」的「载」读 zài（装运）；「记载」读 zǎi。"},
+    {l:5,d:"polyphone",k:"h2p",q:"和面",o:["huó miàn","hé miàn","hè miàn","hú miàn"],a:0,e:"「和面」的「和」读 huó；「和平」读 hé，「应和」读 hè。"},
+    {l:5,d:"polyphone",k:"h2p",q:"着落",o:["zhuó luò","zháo luò","zhe luò","zhāo luò"],a:0,e:"「着落」的「着」读 zhuó；「着急」读 zháo，「看着」读 zhe。"}
+  ];
+
+  // 历史记录
+  var STORE = "pinyin_diag_history_v1";
+  function loadHist(){ try{ return JSON.parse(localStorage.getItem(STORE)||"[]"); }catch(e){ return []; } }
+  function saveHist(list){ try{ localStorage.setItem(STORE, JSON.stringify(list.slice(0,20))); }catch(e){} }
+
+  var soundOn = true;
+  function beep(ok){
+    if(!soundOn) return;
+    try{
+      var C = window.AudioContext || window.webkitAudioContext;
+      if(!C) return;
+      var ctx = new C(), osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      if(ok){ osc.frequency.setValueAtTime(660,ctx.currentTime); osc.frequency.setValueAtTime(880,ctx.currentTime+0.09); }
+      else { osc.frequency.setValueAtTime(260,ctx.currentTime); osc.frequency.setValueAtTime(200,ctx.currentTime+0.1); }
+      gain.gain.setValueAtTime(0.08,ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.22);
+      osc.start(); osc.stop(ctx.currentTime+0.23);
+      setTimeout(function(){ ctx.close(); }, 400);
+    }catch(e){}
+  }
+
+  function shuffle(arr){
+    var a = arr.slice();
+    for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+    return a;
+  }
+
+  var state = null;
+  var selectedCount = 20;
+
+  function pickQuestion(lv, dim, used, dimWrong){
+    // 该维度已错过，则尝试降一级复诊，定位是基础不会还是难度上来了才错
+    var targetLv = lv;
+    if(dimWrong[dim] > 0 && lv > 1) targetLv = lv - 1;
+    var candidates = BANK.filter(function(x){
+      return x.d===dim && x.l===targetLv && used.indexOf(x) === -1;
+    });
+    if(!candidates.length) candidates = BANK.filter(function(x){
+      return x.d===dim && x.l===lv && used.indexOf(x) === -1;
+    });
+    if(!candidates.length) candidates = BANK.filter(function(x){
+      return x.d===dim && Math.abs(x.l-lv)<=1 && used.indexOf(x) === -1;
+    });
+    if(!candidates.length) candidates = BANK.filter(function(x){
+      return x.d===dim && used.indexOf(x) === -1;
+    });
+    if(!candidates.length) candidates = BANK.filter(function(x){ return used.indexOf(x)===-1; });
+    if(!candidates.length) return null;
+    return candidates[Math.floor(Math.random()*candidates.length)];
+  }
+
+  function buildQuiz(total, focusDims){
+    var levels = focusDims ? [1,2,3] : [1,2,3,4,5];
+    var dims = focusDims && focusDims.length ? focusDims.slice() : DIMS;
+    var qs = [], used = [], dimWrong = {};
+    DIMS.forEach(function(d){ dimWrong[d]=0; });
+    var perLv = Math.ceil(total / levels.length);
+    levels.forEach(function(lv, li){
+      var order = shuffle(dims);
+      var n = (li === levels.length-1) ? (total - qs.length) : perLv;
+      for(var i=0;i<n;i++){
+        var dim = order[i % order.length];
+        var q = pickQuestion(lv, dim, used, dimWrong);
+        if(q){ qs.push(q); used.push(q); }
+      }
+    });
+    var ordered = shuffleWithinLevels(qs, levels, total);
+    // 每局重排选项顺序，正确答案位置随机，且避免连续三题落在同一位置
+    var recent = [], out = [];
+    ordered.forEach(function(q){
+      out.push(randomizeOptions(q, recent));
+      recent.push(out[out.length-1].a);
+      if(recent.length > 2) recent.shift();
+    });
+    return out;
+  }
+  function randomizeOptions(q, recent){
+    var pos = -1;
+    for(var t=0;t<12;t++){
+      var idx = shuffle([0,1,2,3]);
+      pos = idx.indexOf(q.a);
+      if(!(recent.length === 2 && recent[0] === pos && recent[1] === pos)) break;
+    }
+    return {l:q.l, d:q.d, k:q.k, q:q.q, e:q.e, a:pos,
+      o:idx.map(function(i){ return q.o[i]; })};
+  }
+  // 打乱每关内部顺序，保持难度整体递增
+  function shuffleWithinLevels(qs, levels, total){
+    var perLv = Math.ceil(total / levels.length), out = [];
+    for(var i=0;i<levels.length;i++){
+      var slice = qs.slice(i*perLv, (i+1)*perLv);
+      out = out.concat(shuffle(slice));
+    }
+    return out;
+  }
+
+  function $(id){ return document.getElementById(id); }
+  function show(view){
+    ["homeView","quizView","reportView"].forEach(function(v){ $(v).classList.toggle("hide", v!==view); });
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function starSVG(){ return '<svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>'; }
+
+  function startQuiz(total, focusDims){
+    var qs = buildQuiz(total, focusDims);
+    state = {
+      qs: qs, idx: 0, stars: 0, answered: false,
+      stats: {}, dimStats: {}, wrong: [], focus: !!focusDims
+    };
+    DIMS.forEach(function(d){ state.dimStats[d] = {n:0, ok:0}; });
+    renderQuiz();
+    show("quizView");
+  }
+
+  function renderQuiz(){
+    var s = state, q = s.qs[s.idx], lv = q.l;
+    var lvIdx = s.focus ? lv : lv;
+    var badgeLv = s.focus ? lv : lv;
+    var lvText = "第 " + badgeLv + " 关 · " + LV_NAME[badgeLv];
+    if(s.focus) lvText = "专项巩固 · 第 " + badgeLv + " 阶";
+    $("lvBadge").textContent = lvText;
+    $("qDim").textContent = DIM_NAME[q.d];
+    $("qType").textContent = KIND_NAME[q.k];
+    $("qIndex").textContent = "第 " + (s.idx+1) + " / " + s.qs.length + " 题";
+    $("starNum").textContent = s.stars;
+    $("progress").style.width = (s.idx / s.qs.length * 100) + "%";
+
+    var dots = "";
+    var levels = s.focus ? [1,2,3] : [1,2,3,4,5];
+    levels.forEach(function(l){
+      var cls = l < lv ? "done" : (l === lv ? "now" : "");
+      dots += "<i class='"+cls+"'></i>";
+    });
+    $("lvDots").innerHTML = dots;
+
+    var qt = $("qText");
+    var isLong = q.q.length > 9 || q.k === "rule";
+    qt.className = "q-text" + (isLong ? " small" : "");
+    qt.textContent = q.q;
+    $("qSub").innerHTML = (q.k === "h2p" && ("speechSynthesis" in window))
+      ? "<button class='speak' id='speakBtn'>朗读汉字</button>" : "";
+    if($("speakBtn")){
+      $("speakBtn").onclick = function(){
+        try{
+          window.speechSynthesis.cancel();
+          var u = new SpeechSynthesisUtterance(q.q);
+          u.lang = "zh-CN"; u.rate = 0.85;
+          window.speechSynthesis.speak(u);
+        }catch(e){}
+      };
+    }
+
+    var html = "";
+    q.o.forEach(function(op, i){
+      html += "<button class='opt" + (isLong ? " small" : "") + "' data-i='"+i+"'><span class='key'>"+(i+1)+"</span>"+escapeHTML(op)+"</button>";
+    });
+    $("opts").innerHTML = html;
+    $("feedbackBox").innerHTML = "";
+    $("nextBtn").classList.add("hide");
+    s.answered = false;
+
+    Array.prototype.forEach.call($("opts").children, function(btn){
+      btn.onclick = function(){ answer(parseInt(btn.getAttribute("data-i"),10)); };
+    });
+  }
+
+  function escapeHTML(str){
+    return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  function answer(i){
+    var s = state;
+    if(s.answered) return;
+    s.answered = true;
+    var q = s.qs[s.idx], ok = (i === q.a);
+    s.stats[q.d] = s.stats[q.d] || {n:0, ok:0};
+    s.stats[q.d].n++;
+    s.dimStats[q.d].n++;
+    if(ok){ s.stats[q.d].ok++; s.dimStats[q.d].ok++; s.stars++; }
+    else {
+      s.dimStats[q.d].wrong = (s.dimStats[q.d].wrong||0) + 1;
+      s.wrong.push({q:q.q, kind:q.k, dim:q.d, lv:q.l, picked:q.o[i], right:q.o[q.a], exp:q.e});
+    }
+    beep(ok);
+    $("starNum").textContent = s.stars;
+
+    Array.prototype.forEach.call($("opts").children, function(btn, idx){
+      btn.disabled = true;
+      if(idx === q.a) btn.classList.add("correct");
+      else if(idx === i) btn.classList.add("wrong");
+    });
+
+    $("feedbackBox").innerHTML =
+      "<div class='feedback "+(ok?"ok":"no")+"'>"+
+      "<div class='mark'>"+(ok?"✓":"×")+"</div>"+
+      "<div><b>"+(ok?"答对了，继续加油！":"这题没过，记住这个点")+"</b>"+
+      "<p>"+escapeHTML(q.e)+"</p></div></div>";
+    $("nextBtn").textContent = (s.idx === s.qs.length-1) ? "查看诊断报告" : "下一题";
+    $("nextBtn").classList.remove("hide");
+  }
+
+  function finish(){
+    var s = state;
+    var total = s.qs.length, right = total - s.wrong.length;
+    var score = Math.round(right / total * 100);
+    var title, desc;
+    if(score >= 90){ title="拼音小达人"; desc="基础相当扎实，只需留意下面标黄的个别易错点。"; }
+    else if(score >= 75){ title="整体不错，局部待补"; desc="大部分知识点已掌握，重点攻克下面的薄弱维度就能明显提升。"; }
+    else if(score >= 60){ title="有基础，需系统巩固"; desc="部分规则或易混音还不稳，建议按薄弱点清单每天练 5 分钟。"; }
+    else { title="建议先补基础"; desc="先从声母、韵母和标调规则重新过一遍，再逐步做综合题。"; }
+
+    $("scoreNum").textContent = score;
+    $("scoreTitle").textContent = title + (s.focus ? "（专项练习）" : "");
+    $("scoreDesc").textContent = desc;
+    $("statRight").textContent = right;
+    $("statWrong").textContent = s.wrong.length;
+    $("statCount").textContent = total;
+
+    // 六维图
+    var chart = "";
+    DIMS.forEach(function(d){
+      var st = s.stats[d];
+      var n = st ? st.n : 0, ok = st ? st.ok : 0;
+      var pct = n ? Math.round(ok/n*100) : 0;
+      var cls = n===0 ? "mid" : (pct>=80 ? "good" : (pct>=60 ? "mid" : "bad"));
+      var color = cls==="good" ? "var(--green)" : (cls==="bad" ? "var(--red)" : "var(--amber)");
+      chart += "<div class='dim-row'><span class='dim-name'>"+DIM_NAME[d]+"</span>"+
+        "<div class='dim-track'><div class='dim-fill "+cls+"' style='width:"+pct+"%'></div></div>"+
+        "<span class='dim-val' style='color:"+color+"'>"+(n? pct+"%" : "—")+"</span></div>";
+    });
+    $("dimChart").innerHTML = chart;
+
+    // 薄弱点与建议
+    var weak = [];
+    DIMS.forEach(function(d){
+      var st = s.stats[d];
+      if(!st || st.n===0) return;
+      var pct = Math.round(st.ok/st.n*100);
+      if(pct < 80) weak.push({d:d, pct:pct, n:st.n, ok:st.ok});
+    });
+    weak.sort(function(a,b){ return a.pct-b.pct; });
+    if(!weak.length){
+      $("weakList").innerHTML = "<div class='allgood'>六个维度正确率都在 80% 以上，没有明显薄弱点。可以选「30 题 · 细致」再做一次，或重点看下面的错题回顾。</div>";
+    } else {
+      $("weakList").innerHTML = weak.map(function(w){
+        var lvl = w.pct < 60 ? "重点薄弱" : "待巩固";
+        return "<div class='weak-card'><h4>"+DIM_NAME[w.d]+" · "+lvl+"（"+w.ok+"/"+w.n+"，正确率 "+w.pct+"%）</h4>"+
+          "<p>"+ADVICE[w.d]+"</p></div>";
+      }).join("");
+    }
+
+    // 错题回顾
+    if(!s.wrong.length){
+      $("wrongList").innerHTML = "<div class='allgood'>本次全部答对，没有错题。</div>";
+    } else {
+      $("wrongList").innerHTML = s.wrong.map(function(w){
+        return "<details class='wrong-item'><summary><span class='tag'>"+DIM_NAME[w.d]+"</span>"+
+          "<span class='w-q'>"+escapeHTML(w.q)+"</span></summary>"+
+          "<div class='ans'>你的答案：<span class='bad'>"+escapeHTML(w.picked)+"</span>　｜　正确答案：<span class='good'>"+escapeHTML(w.right)+"</span></div>"+
+          "<div class='exp'>"+escapeHTML(w.exp)+"</div></details>";
+      }).join("");
+    }
+
+    // 保存历史（仅完整测试计入成绩趋势）
+    var hist = loadHist();
+    var weakNames = weak.slice(0,2).map(function(w){ return DIM_NAME[w.d]; }).join("、") || "无明显薄弱";
+    if(!s.focus){
+      hist.unshift({t:new Date().toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}),
+        score:score, total:total, weak:weakNames});
+      saveHist(hist);
+    }
+    renderHistory();
+    show("reportView");
+  }
+
+  function renderHistory(){
+    var hist = loadHist();
+    var rows = hist.slice(0,8).map(function(h){
+      return "<tr><td>"+escapeHTML(h.t)+"</td><td><b>"+h.score+" 分</b></td><td>"+h.total+" 题</td><td>"+escapeHTML(h.weak)+"</td></tr>";
+    }).join("");
+    if(!rows) rows = "<tr><td colspan='4' style='color:var(--muted)'>还没有完整测试记录</td></tr>";
+    $("reportHistBody").innerHTML = rows;
+    $("homeHistBody").innerHTML = rows;
+    $("homeHistory").classList.toggle("hide", hist.length===0);
+  }
+
+  // 事件
+  $("countSeg").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    Array.prototype.forEach.call(this.children, function(x){ x.classList.remove("active"); });
+    b.classList.add("active");
+    selectedCount = parseInt(b.getAttribute("data-n"),10);
+  });
+  $("startBtn").onclick = function(){ startQuiz(selectedCount, null); };
+  $("nextBtn").onclick = function(){
+    if(!state) return;
+    if(state.idx >= state.qs.length-1) finish();
+    else { state.idx++; renderQuiz(); }
+  };
+  $("againBtn").onclick = function(){ startQuiz(selectedCount, null); };
+  $("focusBtn").onclick = function(){
+    var weak = [];
+    DIMS.forEach(function(d){
+      var st = state && state.stats[d];
+      if(st && st.ok < st.n) weak.push(d);
+    });
+    if(!weak.length) weak = DIMS.slice();
+    startQuiz(Math.min(18, Math.max(12, weak.length*3)), weak);
+  };
+  ["homeBtn","backBtn"].forEach(function(id){
+    $(id).onclick = function(){ renderHistory(); show("homeView"); };
+  });
+  $("soundBtn").onclick = function(){
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "提示音 开" : "提示音 关";
+    this.classList.toggle("on", soundOn);
+  };
+  document.addEventListener("keydown", function(e){
+    if(!state || $("quizView").classList.contains("hide")) return;
+    if(!state.answered && e.key >= "1" && e.key <= "4"){
+      var idx = parseInt(e.key,10)-1;
+      if(idx < $("opts").children.length) answer(idx);
+    } else if(state.answered && (e.key === "Enter" || e.key === " ")){
+      e.preventDefault(); $("nextBtn").click();
+    }
+  });
+
+  renderHistory();
+})();
+</script>
+</body>
+</html>
