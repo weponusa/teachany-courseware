@@ -189,6 +189,23 @@ function updatePreview() {
   els.openLink.href = `./${game.url}`;
 }
 
+let _textDataPromise = null;
+
+function ensureTextData() {
+  if (window.TEXT_DATA) return Promise.resolve(window.TEXT_DATA);
+  if (!_textDataPromise) {
+    _textDataPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = './data/text-data.js';
+      s.async = true;
+      s.onload = () => resolve(window.TEXT_DATA || {});
+      s.onerror = () => resolve({});
+      document.head.appendChild(s);
+    });
+  }
+  return _textDataPromise;
+}
+
 async function openCurrentReader() {
   const game = currentGame();
   if (!game) return;
@@ -199,6 +216,9 @@ async function openCurrentReader() {
 
   // 获取当前课的生字列表
   const charList = getCharListForGame(game);
+
+  // 课文原文数据体积大（约 15MB），点击阅读原文时再按需加载，避免阻塞首页「选择游戏」渲染
+  await ensureTextData();
 
   // 优先从内联数据中查找（兼容 file:// 协议）
   const inlineText = findInlineText(game);
@@ -912,7 +932,7 @@ function buildGameHtml(book, levels) {
 <body>
 <canvas class="stars" id="stars"></canvas>
 <div class="wrap">
-  <div class="top"><div class="crest"><img src="assets/teachany-icon.png" alt="TeachAny"></div><div class="title"><h1>${safeTitle}互动挑战</h1><p>${book.grade}年级 · 自选书目 · ${escapeHtml(book.author || '未知')}</p></div><span class="badge" id="scoreBadge">积分 0</span></div>
+  <div class="top"><div class="crest"><img src="assets/teachany-icon.webp" alt="TeachAny"></div><div class="title"><h1>${safeTitle}互动挑战</h1><p>${book.grade}年级 · 自选书目 · ${escapeHtml(book.author || '未知')}</p></div><span class="badge" id="scoreBadge">积分 0</span></div>
   <div class="steps" id="steps"></div>
   <div class="card" id="scene"></div>
 </div>
