@@ -12,6 +12,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 1,
+    "volume": "上册",
+    "no": 1,
+    "title": "小兔子乖乖",
+    "author": "",
+    "genre": "童谣儿歌",
+    "brief": "经典童谣，讲述小兔子不给大灰狼开门的故事，教会孩子安全意识",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-a-rbf33c38.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 1,
     "volume": "上册",
@@ -22,6 +37,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g1-a-l002-b6b0a47e.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 1,
+    "volume": "上册",
+    "no": 2,
+    "title": "剪窗花",
+    "author": "",
+    "genre": "童谣儿歌",
+    "brief": "描写过年剪窗花的欢快童谣，展现传统民俗文化之美",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-a-rb426911.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -36,6 +66,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 1,
+    "volume": "上册",
+    "no": 3,
+    "title": "小松鼠找花生",
+    "author": "",
+    "genre": "童话故事",
+    "brief": "小松鼠等了一秋天却没找到花生果，原来花生果长在地下",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-a-rb96d27a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 1,
     "volume": "上册",
@@ -48,6 +93,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 1,
+    "volume": "上册",
+    "no": 4,
+    "title": "拔萝卜",
+    "author": "",
+    "genre": "童话故事",
+    "brief": "老公公拔萝卜拔不动，全家齐心协力终于拔出大萝卜",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-a-rbaf0bac.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 1,
     "volume": "上册",
@@ -55,7 +115,9 @@ window.GAME_INDEX = [
     "title": "语文园地一",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l005-96b9eb32.html"
+    "url": "games/lessons/g1-a-l005-96b9eb32.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -65,7 +127,9 @@ window.GAME_INDEX = [
     "title": "bpmf",
     "theme": "课文博物馆",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l006-dfd959d6.html"
+    "url": "games/lessons/g1-a-l006-dfd959d6.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -75,7 +139,9 @@ window.GAME_INDEX = [
     "title": "dtnl",
     "theme": "课文博物馆",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l007-2c77d7f4.html"
+    "url": "games/lessons/g1-a-l007-2c77d7f4.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -85,7 +151,9 @@ window.GAME_INDEX = [
     "title": "语文园地二",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l008-45feafde.html"
+    "url": "games/lessons/g1-a-l008-45feafde.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -95,7 +163,9 @@ window.GAME_INDEX = [
     "title": "gh",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l009-19b19ffc.html"
+    "url": "games/lessons/g1-a-l009-19b19ffc.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -105,7 +175,9 @@ window.GAME_INDEX = [
     "title": "jqx",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l010-48b63d44.html"
+    "url": "games/lessons/g1-a-l010-48b63d44.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -115,7 +187,9 @@ window.GAME_INDEX = [
     "title": "zcs",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l011-cdb26828.html"
+    "url": "games/lessons/g1-a-l011-cdb26828.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -125,7 +199,9 @@ window.GAME_INDEX = [
     "title": "zhchshr",
     "theme": "课文博物馆",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l012-02419497.html"
+    "url": "games/lessons/g1-a-l012-02419497.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -135,7 +211,9 @@ window.GAME_INDEX = [
     "title": "yw",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l013-0e2124e8.html"
+    "url": "games/lessons/g1-a-l013-0e2124e8.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -145,7 +223,9 @@ window.GAME_INDEX = [
     "title": "语文园地三",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l014-9ac4c2b0.html"
+    "url": "games/lessons/g1-a-l014-9ac4c2b0.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -155,7 +235,9 @@ window.GAME_INDEX = [
     "title": "aieiui",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l015-969aff6c.html"
+    "url": "games/lessons/g1-a-l015-969aff6c.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -165,7 +247,9 @@ window.GAME_INDEX = [
     "title": "aoouiu",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l016-1c3cd018.html"
+    "url": "games/lessons/g1-a-l016-1c3cd018.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -175,7 +259,9 @@ window.GAME_INDEX = [
     "title": "ieüeer",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l017-98b60e56.html"
+    "url": "games/lessons/g1-a-l017-98b60e56.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -185,7 +271,9 @@ window.GAME_INDEX = [
     "title": "aneninunün",
     "theme": "课文博物馆",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l018-09b6585f.html"
+    "url": "games/lessons/g1-a-l018-09b6585f.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -195,7 +283,9 @@ window.GAME_INDEX = [
     "title": "angengingong",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l019-bc49b810.html"
+    "url": "games/lessons/g1-a-l019-bc49b810.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -205,7 +295,9 @@ window.GAME_INDEX = [
     "title": "语文园地四",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l020-39e2e66b.html"
+    "url": "games/lessons/g1-a-l020-39e2e66b.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -263,7 +355,9 @@ window.GAME_INDEX = [
     "title": "语文园地五",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l025-58665d28.html"
+    "url": "games/lessons/g1-a-l025-58665d28.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -321,7 +415,9 @@ window.GAME_INDEX = [
     "title": "语文园地六",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l030-78458e61.html"
+    "url": "games/lessons/g1-a-l030-78458e61.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -367,7 +463,9 @@ window.GAME_INDEX = [
     "title": "语文园地七",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l034-88ba11ea.html"
+    "url": "games/lessons/g1-a-l034-88ba11ea.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -413,7 +511,9 @@ window.GAME_INDEX = [
     "title": "语文园地八",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-a-l038-da949776.html"
+    "url": "games/lessons/g1-a-l038-da949776.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -471,7 +571,51 @@ window.GAME_INDEX = [
     "title": "语文园地一",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l005-96b9eb32.html"
+    "url": "games/lessons/g1-b-l005-96b9eb32.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
+  },
+  {
+    "grade": 1,
+    "volume": "下册",
+    "no": 5,
+    "title": "摇摇船",
+    "author": "",
+    "genre": "童谣儿歌",
+    "brief": "经典摇篮曲童谣，充满韵律美和童趣",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-b-rbf62708.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 1,
+    "volume": "下册",
+    "no": 6,
+    "title": "热爱中国共产党",
+    "theme": "阅读侦探",
+    "difficulty": "低年级",
+    "url": "games/lessons/g1-b-l006-4fb81725.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 1,
+    "volume": "下册",
+    "no": 6,
+    "title": "小刺猬理发",
+    "author": "鲁兵",
+    "genre": "儿歌",
+    "brief": "小刺猬去理发店理发的趣味儿歌，语言活泼，想象丰富",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-b-rbea2ce3.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -486,6 +630,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 1,
+    "volume": "下册",
+    "no": 7,
+    "title": "阳光",
+    "author": "",
+    "genre": "童谣儿歌",
+    "brief": "描写阳光温暖万物的优美童谣，让孩子感受大自然的美好",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-b-rb7eaa0b.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 1,
     "volume": "下册",
@@ -498,6 +657,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 1,
+    "volume": "下册",
+    "no": 8,
+    "title": "谁会飞",
+    "author": "",
+    "genre": "童谣儿歌",
+    "brief": "问答式儿歌，让孩子认识各种动物的本领",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g1-b-rbae7377.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 1,
     "volume": "下册",
@@ -505,7 +679,9 @@ window.GAME_INDEX = [
     "title": "语文园地二",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l009-45feafde.html"
+    "url": "games/lessons/g1-b-l009-45feafde.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -551,7 +727,9 @@ window.GAME_INDEX = [
     "title": "语文园地三",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l013-9ac4c2b0.html"
+    "url": "games/lessons/g1-b-l013-9ac4c2b0.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -597,7 +775,9 @@ window.GAME_INDEX = [
     "title": "语文园地四",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l017-39e2e66b.html"
+    "url": "games/lessons/g1-b-l017-39e2e66b.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -655,7 +835,9 @@ window.GAME_INDEX = [
     "title": "语文园地五",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l022-58665d28.html"
+    "url": "games/lessons/g1-b-l022-58665d28.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -713,7 +895,9 @@ window.GAME_INDEX = [
     "title": "语文园地六",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l027-78458e61.html"
+    "url": "games/lessons/g1-b-l027-78458e61.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -771,7 +955,9 @@ window.GAME_INDEX = [
     "title": "语文园地七",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l032-88ba11ea.html"
+    "url": "games/lessons/g1-b-l032-88ba11ea.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -817,7 +1003,9 @@ window.GAME_INDEX = [
     "title": "语文园地八",
     "theme": "故事闯关",
     "difficulty": "低年级",
-    "url": "games/lessons/g1-b-l036-da949776.html"
+    "url": "games/lessons/g1-b-l036-da949776.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -928,6 +1116,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 2,
+    "volume": "上册",
+    "no": 9,
+    "title": "小鲤鱼跳龙门",
+    "author": "金近",
+    "genre": "童话故事",
+    "brief": "小鲤鱼们勇敢地跳过龙门，实现了自己的梦想",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-a-rb1cb294.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 2,
     "volume": "上册",
@@ -938,6 +1141,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-a-l010-2cd1b8e8.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 2,
+    "volume": "上册",
+    "no": 10,
+    "title": "孤独的小螃蟹",
+    "author": "冰波",
+    "genre": "童话故事",
+    "brief": "小螃蟹的朋友小青蟹走了，它在等待中帮助了很多小动物",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-a-rb8b061b.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -952,6 +1170,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 2,
+    "volume": "上册",
+    "no": 11,
+    "title": "小狗的小房子",
+    "author": "孙幼军",
+    "genre": "童话故事",
+    "brief": "小狗带着小房子去找小猫玩，一路上发生了许多有趣的事",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-a-rb35c601.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 2,
     "volume": "上册",
@@ -964,6 +1197,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 2,
+    "volume": "上册",
+    "no": 12,
+    "title": "一只想飞的猫",
+    "author": "陈伯吹",
+    "genre": "童话故事",
+    "brief": "一只骄傲的猫总想飞上天，结果摔了大跟头，学会了谦虚",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-a-rb5129b6.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 2,
     "volume": "上册",
@@ -974,6 +1222,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-a-l013-dda7d10c.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 2,
+    "volume": "上册",
+    "no": 13,
+    "title": "歪脑袋木头桩",
+    "author": "严文井",
+    "genre": "童话故事",
+    "brief": "一个歪着脑袋的木头桩瞧不起大家，最后认识到自己的错误",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-a-rb98e98a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1039,6 +1302,30 @@ window.GAME_INDEX = [
     "kind": "lesson",
     "grade": 2,
     "volume": "上册",
+    "no": 19,
+    "title": "八角楼上",
+    "theme": "故事闯关",
+    "difficulty": "低年级",
+    "url": "games/lessons/g2-a-l019-c7fc3cc3.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 2,
+    "volume": "上册",
+    "no": 20,
+    "title": "朱德的扁担",
+    "theme": "故事闯关",
+    "difficulty": "低年级",
+    "url": "games/lessons/g2-a-l020-d2e4441d.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 2,
+    "volume": "上册",
     "no": 21,
     "title": "难忘的泼水节",
     "theme": "课文博物馆",
@@ -1046,6 +1333,18 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-a-l021-b848b4bd.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 2,
+    "volume": "上册",
+    "no": 22,
+    "title": "刘胡兰",
+    "theme": "阅读侦探",
+    "difficulty": "低年级",
+    "url": "games/lessons/g2-a-l022-cf514944.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1127,7 +1426,9 @@ window.GAME_INDEX = [
     "title": "语文园地一",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l029-96b9eb32.html"
+    "url": "games/lessons/g2-a-l029-96b9eb32.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1137,7 +1438,9 @@ window.GAME_INDEX = [
     "title": "语文园地二",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l030-45feafde.html"
+    "url": "games/lessons/g2-a-l030-45feafde.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1147,7 +1450,9 @@ window.GAME_INDEX = [
     "title": "语文园地三",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l031-9ac4c2b0.html"
+    "url": "games/lessons/g2-a-l031-9ac4c2b0.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1157,7 +1462,9 @@ window.GAME_INDEX = [
     "title": "语文园地四",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l032-39e2e66b.html"
+    "url": "games/lessons/g2-a-l032-39e2e66b.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1167,7 +1474,9 @@ window.GAME_INDEX = [
     "title": "语文园地五",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l033-58665d28.html"
+    "url": "games/lessons/g2-a-l033-58665d28.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1177,7 +1486,9 @@ window.GAME_INDEX = [
     "title": "语文园地六",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l034-78458e61.html"
+    "url": "games/lessons/g2-a-l034-78458e61.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1187,7 +1498,9 @@ window.GAME_INDEX = [
     "title": "语文园地七",
     "theme": "阅读侦探",
     "difficulty": "低年级",
-    "url": "games/lessons/g2-a-l035-88ba11ea.html"
+    "url": "games/lessons/g2-a-l035-88ba11ea.html",
+    "refined": true,
+    "note": "补齐：本课生字闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1224,6 +1537,18 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-b-l003-7f6a4015.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 2,
+    "volume": "下册",
+    "no": 4,
+    "title": "邓小平爷爷植树",
+    "theme": "故事闯关",
+    "difficulty": "低年级",
+    "url": "games/lessons/g2-b-l004-2e6f8ec2.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1346,6 +1671,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 2,
+    "volume": "下册",
+    "no": 14,
+    "title": "神笔马良",
+    "author": "洪汛涛",
+    "genre": "民间故事",
+    "brief": "穷孩子马良得到一支神笔，画什么就变成什么，帮助穷人",
+    "theme": "阅读侦探",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-b-rb0a0fca.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 2,
     "volume": "下册",
@@ -1356,6 +1696,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-b-l015-65d6b901.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 2,
+    "volume": "下册",
+    "no": 15,
+    "title": "七色花",
+    "author": "卡塔耶夫",
+    "genre": "童话故事",
+    "brief": "小女孩珍妮得到一朵七色花，每片花瓣能实现一个愿望",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-b-rb5acf17.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1370,6 +1725,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 2,
+    "volume": "下册",
+    "no": 16,
+    "title": "大头儿子和小头爸爸",
+    "author": "郑春华",
+    "genre": "儿童故事",
+    "brief": "大头儿子和小头爸爸之间充满温情的日常生活故事",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-b-rb103220.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 2,
     "volume": "下册",
@@ -1380,6 +1750,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-b-l017-39718123.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 2,
+    "volume": "下册",
+    "no": 17,
+    "title": "愿望的实现",
+    "author": "泰戈尔",
+    "genre": "儿童故事",
+    "brief": "父子互换身份后才体会到对方的不易，学会互相理解",
+    "theme": "课文博物馆",
+    "difficulty": "低年级",
+    "kind": "reading",
+    "url": "games/readings/g2-b-rb30fc08.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1476,6 +1861,18 @@ window.GAME_INDEX = [
     "url": "games/lessons/g2-b-l025-40c35594.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 2,
+    "volume": "下册",
+    "no": 26,
+    "title": "小毛虫",
+    "theme": "故事闯关",
+    "difficulty": "低年级",
+    "url": "games/lessons/g2-b-l026-3e2607ff.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -1730,6 +2127,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 3,
+    "volume": "上册",
+    "no": 18,
+    "title": "卖火柴的小女孩",
+    "author": "安徒生",
+    "genre": "童话",
+    "brief": "大年夜，一个卖火柴的小女孩在寒冷中点燃火柴，看到了美好的幻象",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-a-rb89488a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 3,
     "volume": "上册",
@@ -1742,6 +2154,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 3,
+    "volume": "上册",
+    "no": 19,
+    "title": "丑小鸭",
+    "author": "安徒生",
+    "genre": "童话",
+    "brief": "一只被嘲笑的丑小鸭经历磨难，最终变成了美丽的白天鹅",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-a-rb63138a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 3,
     "volume": "上册",
@@ -1752,6 +2179,51 @@ window.GAME_INDEX = [
     "url": "games/lessons/g3-a-l020-6a7eef46.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 3,
+    "volume": "上册",
+    "no": 20,
+    "title": "拇指姑娘",
+    "author": "安徒生",
+    "genre": "童话",
+    "brief": "拇指姑娘只有拇指大小，经历了许多冒险最终找到了幸福",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-a-rbe6ad0d.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 3,
+    "volume": "上册",
+    "no": 21,
+    "title": "稻草人",
+    "author": "叶圣陶",
+    "genre": "童话",
+    "brief": "稻草人看到田野里发生的一切，同情苦难的人们却无能为力",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-a-rb12db9d.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 3,
+    "volume": "上册",
+    "no": 22,
+    "title": "灰姑娘",
+    "author": "格林兄弟",
+    "genre": "童话",
+    "brief": "善良的灰姑娘在仙女帮助下参加舞会，最终与王子幸福生活",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-a-rb7530bd.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2030,6 +2502,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 3,
+    "volume": "下册",
+    "no": 23,
+    "title": "叶公好龙",
+    "author": "",
+    "genre": "寓言",
+    "brief": "叶公说自己喜欢龙，真龙来了他却吓得要命。讽刺口是心非的人",
+    "theme": "故事闯关",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-b-rbf1fd0a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 3,
     "volume": "下册",
@@ -2040,6 +2527,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g3-b-l024-7223e942.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 3,
+    "volume": "下册",
+    "no": 24,
+    "title": "狐狸和葡萄",
+    "author": "伊索",
+    "genre": "寓言",
+    "brief": "狐狸吃不到葡萄就说葡萄是酸的，讽刺自欺欺人的心态",
+    "theme": "故事闯关",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-b-rb464cbb.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2054,6 +2556,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 3,
+    "volume": "下册",
+    "no": 25,
+    "title": "龟兔赛跑",
+    "author": "伊索",
+    "genre": "寓言",
+    "brief": "骄傲的兔子在比赛中睡觉，坚持不懈的乌龟反而赢了比赛",
+    "theme": "故事闯关",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-b-rbe69b2d.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 3,
     "volume": "下册",
@@ -2066,6 +2583,21 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 3,
+    "volume": "下册",
+    "no": 26,
+    "title": "守株待兔",
+    "author": "",
+    "genre": "寓言",
+    "brief": "农夫等着兔子再撞到树桩上，结果庄稼荒废了。告诫人们不要指望不劳而获",
+    "theme": "故事闯关",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-b-rb91db47.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 3,
     "volume": "下册",
@@ -2076,6 +2608,21 @@ window.GAME_INDEX = [
     "url": "games/lessons/g3-b-l027-7959c51b.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 3,
+    "volume": "下册",
+    "no": 27,
+    "title": "自相矛盾",
+    "author": "",
+    "genre": "寓言",
+    "brief": "一个人同时夸自己的矛和盾天下无敌，自相矛盾让人发笑",
+    "theme": "故事闯关",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g3-b-rb0485aa.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2297,6 +2844,18 @@ window.GAME_INDEX = [
     "kind": "lesson",
     "grade": 4,
     "volume": "上册",
+    "no": 22,
+    "title": "为中华之崛起而读书",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "url": "games/lessons/g4-a-l022-286255cd.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 4,
+    "volume": "上册",
     "no": 25,
     "title": "王戎不取道旁李",
     "theme": "课文博物馆",
@@ -2316,6 +2875,81 @@ window.GAME_INDEX = [
     "url": "games/lessons/g4-a-l026-9dae7638.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "上册",
+    "no": 28,
+    "title": "盘古开天地",
+    "author": "",
+    "genre": "神话",
+    "brief": "盘古用大斧头劈开天和地，用自己的身体化为万物",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-a-rba4e695.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "上册",
+    "no": 29,
+    "title": "女娲补天",
+    "author": "",
+    "genre": "神话",
+    "brief": "天塌了一个大窟窿，女娲炼五色石补天，拯救了苍生",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-a-rbc11dd4.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "上册",
+    "no": 30,
+    "title": "精卫填海",
+    "author": "",
+    "genre": "神话",
+    "brief": "炎帝的小女儿被大海淹没后化为精卫鸟，每天衔石子填海",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-a-rbe63c21.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "上册",
+    "no": 31,
+    "title": "普罗米修斯",
+    "author": "",
+    "genre": "神话",
+    "brief": "普罗米修斯为人类盗取天火，被宙斯锁在高加索山受罚",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-a-rb06e801.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "上册",
+    "no": 51,
+    "title": "哈利·波特与魔法石",
+    "author": "J.K.罗琳",
+    "genre": "奇幻小说",
+    "brief": "11岁的哈利·波特发现自己是巫师，进入霍格沃茨魔法学校，结识罗恩和赫敏，勇闯密室保护魔法石。",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "custom",
+    "url": "games/readings/g4-a-rcbb4f95b6.html",
+    "refined": true,
+    "note": "预制自制游戏：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2556,6 +3190,81 @@ window.GAME_INDEX = [
     "url": "games/lessons/g4-b-l026-5406deb2.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "下册",
+    "no": 32,
+    "title": "十万个为什么",
+    "author": "米·伊林",
+    "genre": "科普",
+    "brief": "从穿衣吃饭到自然现象，用有趣的方式解答孩子的十万个为什么",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-b-rb4b53aa.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "下册",
+    "no": 33,
+    "title": "看看我们的地球",
+    "author": "李四光",
+    "genre": "科普",
+    "brief": "著名地质学家李四光讲述地球的奥秘，从地壳运动到矿产资源",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-b-rbaa848c.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "下册",
+    "no": 34,
+    "title": "灰尘的旅行",
+    "author": "高士其",
+    "genre": "科普",
+    "brief": "跟随灰尘去旅行，了解灰尘从哪里来、到哪里去",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-b-rb202a14.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "下册",
+    "no": 35,
+    "title": "人类起源的演化过程",
+    "author": "贾兰坡",
+    "genre": "科普",
+    "brief": "从猿到人的漫长进化之路，探索人类的起源和发展",
+    "theme": "阅读侦探",
+    "difficulty": "中年级",
+    "kind": "reading",
+    "url": "games/readings/g4-b-rb045ec0.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 4,
+    "volume": "下册",
+    "no": 52,
+    "title": "海底两万里",
+    "author": "儒勒·凡尔纳",
+    "genre": "科幻小说",
+    "brief": "阿罗纳克斯教授和仆人康塞尔、鱼叉手尼德·兰登上神秘的鹦鹉螺号潜水艇，与尼摩船长环游海底世界。",
+    "theme": "课文博物馆",
+    "difficulty": "中年级",
+    "kind": "custom",
+    "url": "games/readings/g4-b-rc17800323.html",
+    "refined": true,
+    "note": "预制自制游戏：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2810,6 +3519,66 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 5,
+    "volume": "上册",
+    "no": 36,
+    "title": "田螺姑娘",
+    "author": "",
+    "genre": "民间故事",
+    "brief": "善良的农夫捡到一个大田螺，原来是田螺姑娘在暗中帮他做家务",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-a-rb9d4f26.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "上册",
+    "no": 37,
+    "title": "梁山伯与祝英台",
+    "author": "",
+    "genre": "民间故事",
+    "brief": "梁山伯与祝英台同窗三年结下深厚友情，最终化蝶双飞",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-a-rb7a2583.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "上册",
+    "no": 38,
+    "title": "猎人海力布",
+    "author": "",
+    "genre": "民间故事",
+    "brief": "海力布为了救乡亲们说出了秘密，自己变成了石头",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-a-rb702178.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "上册",
+    "no": 39,
+    "title": "列那狐的故事",
+    "author": "",
+    "genre": "民间故事",
+    "brief": "聪明狡猾的狐狸列那用智慧一次次戏弄强大的对手",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-a-rb57bd64.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 5,
     "volume": "下册",
@@ -2880,6 +3649,18 @@ window.GAME_INDEX = [
     "url": "games/lessons/g5-b-l010-e3d21a6a.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 5,
+    "volume": "下册",
+    "no": 11,
+    "title": "青山处处埋忠骨",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "url": "games/lessons/g5-b-l011-f96b17e4.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -2990,6 +3771,66 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 5,
+    "volume": "下册",
+    "no": 40,
+    "title": "西游记",
+    "author": "吴承恩",
+    "genre": "古典名著",
+    "brief": "唐僧师徒四人西天取经，历经九九八十一难终成正果",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-b-rb9db64a.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "下册",
+    "no": 41,
+    "title": "三国演义",
+    "author": "罗贯中",
+    "genre": "古典名著",
+    "brief": "东汉末年群雄割据，魏蜀吴三国鼎立的英雄传奇",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-b-rb7ff491.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "下册",
+    "no": 42,
+    "title": "水浒传",
+    "author": "施耐庵",
+    "genre": "古典名著",
+    "brief": "一百零八位好汉被逼上梁山替天行道的传奇故事",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-b-rb960b52.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 5,
+    "volume": "下册",
+    "no": 43,
+    "title": "红楼梦",
+    "author": "曹雪芹",
+    "genre": "古典名著",
+    "brief": "贾宝玉、林黛玉、薛宝钗的爱情悲剧与贾府的兴衰",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g5-b-rb4b2de9.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 6,
     "volume": "上册",
@@ -3048,6 +3889,18 @@ window.GAME_INDEX = [
     "url": "games/lessons/g6-a-l006-b62346e3.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 6,
+    "volume": "上册",
+    "no": 7,
+    "title": "开国大典",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "url": "games/lessons/g6-a-l007-6f51df31.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
   },
   {
     "kind": "lesson",
@@ -3194,6 +4047,51 @@ window.GAME_INDEX = [
     "note": "批量精修：个性化闯关题目 + 场景插画"
   },
   {
+    "grade": 6,
+    "volume": "上册",
+    "no": 44,
+    "title": "童年",
+    "author": "高尔基",
+    "genre": "成长小说",
+    "brief": "阿廖沙在外祖父家经历了苦难的童年，却始终保持善良",
+    "theme": "故事闯关",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g6-a-rb161bc1.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 6,
+    "volume": "上册",
+    "no": 45,
+    "title": "小英雄雨来",
+    "author": "管桦",
+    "genre": "成长小说",
+    "brief": "抗日战争中，12岁的雨来机智勇敢保护交通员的故事",
+    "theme": "故事闯关",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g6-a-rb8f6cac.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
+    "grade": 6,
+    "volume": "上册",
+    "no": 46,
+    "title": "爱的教育",
+    "author": "亚米契斯",
+    "genre": "成长小说",
+    "brief": "意大利小男孩安利柯的日记，记录了同学、老师和父母之间的爱",
+    "theme": "故事闯关",
+    "difficulty": "高年级",
+    "kind": "reading",
+    "url": "games/readings/g6-a-rb5560e8.html",
+    "refined": true,
+    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
+  },
+  {
     "kind": "lesson",
     "grade": 6,
     "volume": "下册",
@@ -3281,6 +4179,30 @@ window.GAME_INDEX = [
     "kind": "lesson",
     "grade": 6,
     "volume": "下册",
+    "no": 11,
+    "title": "十六年前的回忆",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "url": "games/lessons/g6-b-l011-48bc29e7.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 6,
+    "volume": "下册",
+    "no": 12,
+    "title": "为人民服务",
+    "theme": "阅读侦探",
+    "difficulty": "高年级",
+    "url": "games/lessons/g6-b-l012-486eb4ea.html",
+    "refined": true,
+    "note": "补齐：个性化闯关题目 + 场景插画"
+  },
+  {
+    "kind": "lesson",
+    "grade": 6,
+    "volume": "下册",
     "no": 14,
     "title": "文言文两则",
     "theme": "课文博物馆",
@@ -3312,696 +4234,6 @@ window.GAME_INDEX = [
     "url": "games/lessons/g6-b-l016-2de65f3a.html",
     "refined": true,
     "note": "批量精修：个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "上册",
-    "no": 1,
-    "title": "小兔子乖乖",
-    "author": "",
-    "genre": "童谣儿歌",
-    "brief": "经典童谣，讲述小兔子不给大灰狼开门的故事，教会孩子安全意识",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-a-rbf33c38.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "上册",
-    "no": 2,
-    "title": "剪窗花",
-    "author": "",
-    "genre": "童谣儿歌",
-    "brief": "描写过年剪窗花的欢快童谣，展现传统民俗文化之美",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-a-rb426911.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "上册",
-    "no": 3,
-    "title": "小松鼠找花生",
-    "author": "",
-    "genre": "童话故事",
-    "brief": "小松鼠等了一秋天却没找到花生果，原来花生果长在地下",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-a-rb96d27a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "上册",
-    "no": 4,
-    "title": "拔萝卜",
-    "author": "",
-    "genre": "童话故事",
-    "brief": "老公公拔萝卜拔不动，全家齐心协力终于拔出大萝卜",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-a-rbaf0bac.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "下册",
-    "no": 5,
-    "title": "摇摇船",
-    "author": "",
-    "genre": "童谣儿歌",
-    "brief": "经典摇篮曲童谣，充满韵律美和童趣",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-b-rbf62708.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "下册",
-    "no": 6,
-    "title": "小刺猬理发",
-    "author": "鲁兵",
-    "genre": "儿歌",
-    "brief": "小刺猬去理发店理发的趣味儿歌，语言活泼，想象丰富",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-b-rbea2ce3.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "下册",
-    "no": 7,
-    "title": "阳光",
-    "author": "",
-    "genre": "童谣儿歌",
-    "brief": "描写阳光温暖万物的优美童谣，让孩子感受大自然的美好",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-b-rb7eaa0b.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 1,
-    "volume": "下册",
-    "no": 8,
-    "title": "谁会飞",
-    "author": "",
-    "genre": "童谣儿歌",
-    "brief": "问答式儿歌，让孩子认识各种动物的本领",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g1-b-rbae7377.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "上册",
-    "no": 9,
-    "title": "小鲤鱼跳龙门",
-    "author": "金近",
-    "genre": "童话故事",
-    "brief": "小鲤鱼们勇敢地跳过龙门，实现了自己的梦想",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-a-rb1cb294.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "上册",
-    "no": 10,
-    "title": "孤独的小螃蟹",
-    "author": "冰波",
-    "genre": "童话故事",
-    "brief": "小螃蟹的朋友小青蟹走了，它在等待中帮助了很多小动物",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-a-rb8b061b.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "上册",
-    "no": 11,
-    "title": "小狗的小房子",
-    "author": "孙幼军",
-    "genre": "童话故事",
-    "brief": "小狗带着小房子去找小猫玩，一路上发生了许多有趣的事",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-a-rb35c601.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "上册",
-    "no": 12,
-    "title": "一只想飞的猫",
-    "author": "陈伯吹",
-    "genre": "童话故事",
-    "brief": "一只骄傲的猫总想飞上天，结果摔了大跟头，学会了谦虚",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-a-rb5129b6.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "上册",
-    "no": 13,
-    "title": "歪脑袋木头桩",
-    "author": "严文井",
-    "genre": "童话故事",
-    "brief": "一个歪着脑袋的木头桩瞧不起大家，最后认识到自己的错误",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-a-rb98e98a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "下册",
-    "no": 14,
-    "title": "神笔马良",
-    "author": "洪汛涛",
-    "genre": "民间故事",
-    "brief": "穷孩子马良得到一支神笔，画什么就变成什么，帮助穷人",
-    "theme": "阅读侦探",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-b-rb0a0fca.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "下册",
-    "no": 15,
-    "title": "七色花",
-    "author": "卡塔耶夫",
-    "genre": "童话故事",
-    "brief": "小女孩珍妮得到一朵七色花，每片花瓣能实现一个愿望",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-b-rb5acf17.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "下册",
-    "no": 16,
-    "title": "大头儿子和小头爸爸",
-    "author": "郑春华",
-    "genre": "儿童故事",
-    "brief": "大头儿子和小头爸爸之间充满温情的日常生活故事",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-b-rb103220.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 2,
-    "volume": "下册",
-    "no": 17,
-    "title": "愿望的实现",
-    "author": "泰戈尔",
-    "genre": "儿童故事",
-    "brief": "父子互换身份后才体会到对方的不易，学会互相理解",
-    "theme": "课文博物馆",
-    "difficulty": "低年级",
-    "kind": "reading",
-    "url": "games/readings/g2-b-rb30fc08.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "上册",
-    "no": 18,
-    "title": "卖火柴的小女孩",
-    "author": "安徒生",
-    "genre": "童话",
-    "brief": "大年夜，一个卖火柴的小女孩在寒冷中点燃火柴，看到了美好的幻象",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-a-rb89488a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "上册",
-    "no": 19,
-    "title": "丑小鸭",
-    "author": "安徒生",
-    "genre": "童话",
-    "brief": "一只被嘲笑的丑小鸭经历磨难，最终变成了美丽的白天鹅",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-a-rb63138a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "上册",
-    "no": 20,
-    "title": "拇指姑娘",
-    "author": "安徒生",
-    "genre": "童话",
-    "brief": "拇指姑娘只有拇指大小，经历了许多冒险最终找到了幸福",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-a-rbe6ad0d.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "上册",
-    "no": 21,
-    "title": "稻草人",
-    "author": "叶圣陶",
-    "genre": "童话",
-    "brief": "稻草人看到田野里发生的一切，同情苦难的人们却无能为力",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-a-rb12db9d.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "上册",
-    "no": 22,
-    "title": "灰姑娘",
-    "author": "格林兄弟",
-    "genre": "童话",
-    "brief": "善良的灰姑娘在仙女帮助下参加舞会，最终与王子幸福生活",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-a-rb7530bd.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "下册",
-    "no": 23,
-    "title": "叶公好龙",
-    "author": "",
-    "genre": "寓言",
-    "brief": "叶公说自己喜欢龙，真龙来了他却吓得要命。讽刺口是心非的人",
-    "theme": "故事闯关",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-b-rbf1fd0a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "下册",
-    "no": 24,
-    "title": "狐狸和葡萄",
-    "author": "伊索",
-    "genre": "寓言",
-    "brief": "狐狸吃不到葡萄就说葡萄是酸的，讽刺自欺欺人的心态",
-    "theme": "故事闯关",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-b-rb464cbb.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "下册",
-    "no": 25,
-    "title": "龟兔赛跑",
-    "author": "伊索",
-    "genre": "寓言",
-    "brief": "骄傲的兔子在比赛中睡觉，坚持不懈的乌龟反而赢了比赛",
-    "theme": "故事闯关",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-b-rbe69b2d.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "下册",
-    "no": 26,
-    "title": "守株待兔",
-    "author": "",
-    "genre": "寓言",
-    "brief": "农夫等着兔子再撞到树桩上，结果庄稼荒废了。告诫人们不要指望不劳而获",
-    "theme": "故事闯关",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-b-rb91db47.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 3,
-    "volume": "下册",
-    "no": 27,
-    "title": "自相矛盾",
-    "author": "",
-    "genre": "寓言",
-    "brief": "一个人同时夸自己的矛和盾天下无敌，自相矛盾让人发笑",
-    "theme": "故事闯关",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g3-b-rb0485aa.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "上册",
-    "no": 28,
-    "title": "盘古开天地",
-    "author": "",
-    "genre": "神话",
-    "brief": "盘古用大斧头劈开天和地，用自己的身体化为万物",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-a-rba4e695.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "上册",
-    "no": 29,
-    "title": "女娲补天",
-    "author": "",
-    "genre": "神话",
-    "brief": "天塌了一个大窟窿，女娲炼五色石补天，拯救了苍生",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-a-rbc11dd4.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "上册",
-    "no": 30,
-    "title": "精卫填海",
-    "author": "",
-    "genre": "神话",
-    "brief": "炎帝的小女儿被大海淹没后化为精卫鸟，每天衔石子填海",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-a-rbe63c21.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "上册",
-    "no": 31,
-    "title": "普罗米修斯",
-    "author": "",
-    "genre": "神话",
-    "brief": "普罗米修斯为人类盗取天火，被宙斯锁在高加索山受罚",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-a-rb06e801.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "下册",
-    "no": 32,
-    "title": "十万个为什么",
-    "author": "米·伊林",
-    "genre": "科普",
-    "brief": "从穿衣吃饭到自然现象，用有趣的方式解答孩子的十万个为什么",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-b-rb4b53aa.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "下册",
-    "no": 33,
-    "title": "看看我们的地球",
-    "author": "李四光",
-    "genre": "科普",
-    "brief": "著名地质学家李四光讲述地球的奥秘，从地壳运动到矿产资源",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-b-rbaa848c.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "下册",
-    "no": 34,
-    "title": "灰尘的旅行",
-    "author": "高士其",
-    "genre": "科普",
-    "brief": "跟随灰尘去旅行，了解灰尘从哪里来、到哪里去",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-b-rb202a14.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "下册",
-    "no": 35,
-    "title": "人类起源的演化过程",
-    "author": "贾兰坡",
-    "genre": "科普",
-    "brief": "从猿到人的漫长进化之路，探索人类的起源和发展",
-    "theme": "阅读侦探",
-    "difficulty": "中年级",
-    "kind": "reading",
-    "url": "games/readings/g4-b-rb045ec0.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "上册",
-    "no": 36,
-    "title": "田螺姑娘",
-    "author": "",
-    "genre": "民间故事",
-    "brief": "善良的农夫捡到一个大田螺，原来是田螺姑娘在暗中帮他做家务",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-a-rb9d4f26.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "上册",
-    "no": 37,
-    "title": "梁山伯与祝英台",
-    "author": "",
-    "genre": "民间故事",
-    "brief": "梁山伯与祝英台同窗三年结下深厚友情，最终化蝶双飞",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-a-rb7a2583.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "上册",
-    "no": 38,
-    "title": "猎人海力布",
-    "author": "",
-    "genre": "民间故事",
-    "brief": "海力布为了救乡亲们说出了秘密，自己变成了石头",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-a-rb702178.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "上册",
-    "no": 39,
-    "title": "列那狐的故事",
-    "author": "",
-    "genre": "民间故事",
-    "brief": "聪明狡猾的狐狸列那用智慧一次次戏弄强大的对手",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-a-rb57bd64.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "下册",
-    "no": 40,
-    "title": "西游记",
-    "author": "吴承恩",
-    "genre": "古典名著",
-    "brief": "唐僧师徒四人西天取经，历经九九八十一难终成正果",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-b-rb9db64a.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "下册",
-    "no": 41,
-    "title": "三国演义",
-    "author": "罗贯中",
-    "genre": "古典名著",
-    "brief": "东汉末年群雄割据，魏蜀吴三国鼎立的英雄传奇",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-b-rb7ff491.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "下册",
-    "no": 42,
-    "title": "水浒传",
-    "author": "施耐庵",
-    "genre": "古典名著",
-    "brief": "一百零八位好汉被逼上梁山替天行道的传奇故事",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-b-rb960b52.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 5,
-    "volume": "下册",
-    "no": 43,
-    "title": "红楼梦",
-    "author": "曹雪芹",
-    "genre": "古典名著",
-    "brief": "贾宝玉、林黛玉、薛宝钗的爱情悲剧与贾府的兴衰",
-    "theme": "阅读侦探",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g5-b-rb4b2de9.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 6,
-    "volume": "上册",
-    "no": 44,
-    "title": "童年",
-    "author": "高尔基",
-    "genre": "成长小说",
-    "brief": "阿廖沙在外祖父家经历了苦难的童年，却始终保持善良",
-    "theme": "故事闯关",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g6-a-rb161bc1.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 6,
-    "volume": "上册",
-    "no": 45,
-    "title": "小英雄雨来",
-    "author": "管桦",
-    "genre": "成长小说",
-    "brief": "抗日战争中，12岁的雨来机智勇敢保护交通员的故事",
-    "theme": "故事闯关",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g6-a-rb8f6cac.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 6,
-    "volume": "上册",
-    "no": 46,
-    "title": "爱的教育",
-    "author": "亚米契斯",
-    "genre": "成长小说",
-    "brief": "意大利小男孩安利柯的日记，记录了同学、老师和父母之间的爱",
-    "theme": "故事闯关",
-    "difficulty": "高年级",
-    "kind": "reading",
-    "url": "games/readings/g6-a-rb5560e8.html",
-    "refined": true,
-    "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
   },
   {
     "grade": 6,
@@ -4062,37 +4294,7 @@ window.GAME_INDEX = [
     "url": "games/readings/g6-b-rbf1b68a.html",
     "refined": true,
     "note": "批量精修：推荐阅读个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "上册",
-    "no": 51,
-    "title": "哈利·波特与魔法石",
-    "author": "J.K.罗琳",
-    "genre": "奇幻小说",
-    "brief": "11岁的哈利·波特发现自己是巫师，进入霍格沃茨魔法学校，结识罗恩和赫敏，勇闯密室保护魔法石。",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "custom",
-    "url": "games/readings/g4-a-rcbb4f95b6.html",
-    "refined": true,
-    "note": "预制自制游戏：个性化闯关题目 + 场景插画"
-  },
-  {
-    "grade": 4,
-    "volume": "下册",
-    "no": 52,
-    "title": "海底两万里",
-    "author": "儒勒·凡尔纳",
-    "genre": "科幻小说",
-    "brief": "阿罗纳克斯教授和仆人康塞尔、鱼叉手尼德·兰登上神秘的鹦鹉螺号潜水艇，与尼摩船长环游海底世界。",
-    "theme": "课文博物馆",
-    "difficulty": "中年级",
-    "kind": "custom",
-    "url": "games/readings/g4-b-rc17800323.html",
-    "refined": true,
-    "note": "预制自制游戏：个性化闯关题目 + 场景插画"
   }
 ];
 
-window.SKIPPED_GAME_ITEMS = [{"grade":1,"volume":"下册","title":"热爱中国共产党","reason":"sensitive"},{"grade":2,"volume":"上册","title":"八角楼上","reason":"sensitive"},{"grade":2,"volume":"上册","title":"朱德的扁担","reason":"sensitive"},{"grade":2,"volume":"上册","title":"刘胡兰","reason":"sensitive"},{"grade":2,"volume":"下册","title":"邓小平爷爷植树","reason":"sensitive"},{"grade":2,"volume":"下册","title":"小毛虫","reason":"sensitive"},{"grade":4,"volume":"上册","title":"为中华之崛起而读书","reason":"sensitive"},{"grade":5,"volume":"下册","title":"青山处处埋忠骨","reason":"sensitive"},{"grade":6,"volume":"上册","title":"开国大典","reason":"sensitive"},{"grade":6,"volume":"下册","title":"十六年前的回忆","reason":"sensitive"},{"grade":6,"volume":"下册","title":"为人民服务","reason":"sensitive"}];
+window.SKIPPED_GAME_ITEMS = [];
