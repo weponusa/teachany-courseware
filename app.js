@@ -4,15 +4,25 @@ const games = window.GAME_INDEX || [];
 
 /* ─── 社区游戏：服务器共享存储 ─── */
 async function loadCommunityGames() {
-  try {
-    const r = await fetch('/api/community-games');
-    if (!r.ok) return;
-    const entries = await r.json();
-    for (const entry of entries) {
-      if (games.some((g) => g.title === entry.title && g.kind === 'custom')) continue;
-      games.push(entry);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch('/api/community-games', { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const entries = await r.json();
+      if (!Array.isArray(entries)) throw new Error('响应不是列表');
+      let added = 0;
+      for (const entry of entries) {
+        if (!entry || !entry.title) continue;
+        if (games.some((g) => g.title === entry.title && g.kind === 'custom')) continue;
+        games.push(entry);
+        added++;
+      }
+      return added;
+    } catch (_) {
+      if (attempt < 2) await new Promise((res) => setTimeout(res, 600));
     }
-  } catch (_) {}
+  }
+  return 0;
 }
 
 async function publishCommunityGame(book, levels, html) {
@@ -112,10 +122,11 @@ let bookIndex = [];
 
 async function init() {
   await loadTextIndexes();
-  await loadCommunityGames();
   populateGrades();
   bindEvents();
   renderOptions();
+  // 社区自制游戏不阻塞首屏：先渲染本地列表，拉到数据后再刷新一次
+  loadCommunityGames().then((added) => { if (added) renderOptions(); });
 }
 
 async function loadTextIndexes() {
