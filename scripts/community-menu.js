@@ -28,8 +28,8 @@
     el.innerHTML =
       '<button type="button" aria-haspopup="true" aria-expanded="false">✍️ 社区投稿 ▾</button>' +
       '<div class="ta-menu">' +
-        '<a href="/submit">✍️ 投稿入口<small>粘贴课件链接，自动挂到知识树</small></a>' +
-        '<a href="/submissions.html">📁 分类展示<small>按学科浏览全部可用投稿课件</small></a>' +
+        '<a href="/submissions.html#submitForm">✍️ 投稿入口<small>本页直接填写课件链接，自动挂到知识树</small></a>' +
+        '<a href="/submissions.html#catalog">📁 分类展示<small>同页按学科浏览全部可用投稿课件</small></a>' +
       '</div>';
     if(old) nav.replaceChild(el, old); else nav.appendChild(el);
     var btn = el.querySelector("button");

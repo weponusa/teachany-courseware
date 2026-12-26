@@ -38,6 +38,31 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .entry-btn.primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .entry-btn.ghost{background:rgba(30,41,59,.75);color:#cbd5e1;border:1px solid rgba(148,163,184,.25)}
 .entry-btn.ghost:hover{border-color:rgba(96,165,250,.5);color:#fff}
+.sec-title{font-size:18px;font-weight:800;margin:0 0 12px;display:flex;align-items:center;gap:9px}
+.sec-title::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--primary)}
+.submit-panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px 24px;margin-bottom:28px}
+.submit-panel .hint{font-size:12px;color:var(--dim);margin-top:6px}
+.submit-panel .field{margin-bottom:14px}
+.submit-panel label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+.submit-panel label .opt{font-weight:400;color:var(--dim);font-size:12px}
+.submit-panel input,.submit-panel textarea{width:100%;background:#0f172a;border:1px solid var(--border);
+  color:var(--text);border-radius:10px;padding:10px 13px;font-size:14px;font-family:inherit;outline:none}
+.submit-panel input:focus,.submit-panel textarea:focus{border-color:#60a5fa}
+.submit-panel details{border:0;background:transparent;padding:0;margin-bottom:14px}
+.submit-panel details summary{cursor:pointer;font-size:13px;color:#93c5fd;font-weight:600;padding:4px 0}
+.submit-panel details[open] summary{margin-bottom:14px}
+.submit-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.submit-btn{border:0;border-radius:11px;padding:11px 24px;font-size:14px;font-weight:700;cursor:pointer;
+  background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;box-shadow:0 8px 20px rgba(59,130,246,.25)}
+.submit-btn:disabled{opacity:.6;cursor:wait}
+.submit-note{font-size:12px;color:var(--dim)}
+.submit-result{margin-top:14px;border-radius:11px;padding:12px 15px;font-size:13px;display:none;line-height:1.7}
+.submit-result.show{display:block}
+.submit-result.ok{background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#a7f3d0}
+.submit-result.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#fecaca}
+.submit-result code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px}
+.submit-result .kv{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.submit-result .kv span{background:rgba(255,255,255,.08);border-radius:6px;padding:2px 9px;font-size:12px}
 .stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 16px;min-width:120px}
 .stat b{display:block;font-size:22px;font-weight:800;color:#fff;line-height:1.3}
@@ -101,8 +126,8 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
     <h2>社区投稿 · <span>分类展示</span></h2>
     <p>投稿入口与分类目录合在一处：提交课件链接后自动挂到知识树；下方按学科汇总所有社区投稿课件，链接均已逐条访问校验，打不开的已剔除。</p>
     <div class="entry-row">
-      <a class="entry-btn primary" href="/submit">✍️ 我要投稿 · 提交课件链接</a>
-      <a class="entry-btn ghost" href="#catalog">📁 浏览分类展示（<span id="entryTotal">0</span> 个）</a>
+      <a class="entry-btn primary" href="#submitForm">✍️ 我要投稿 · 填写课件链接</a>
+      <a class="entry-btn ghost" href="#catalog">📁 直接看分类展示（<span id="entryTotal">0</span> 个）</a>
     </div>
     <div class="stats">
       <div class="stat"><b id="statTotal">0</b><span>可用投稿课件</span></div>
@@ -111,6 +136,30 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
     </div>
   </section>
 
+  <section class="submit-panel" id="submitForm" style="max-width:1160px;margin-left:auto;margin-right:auto">
+    <h3 class="sec-title">我要投稿 · 把课件挂到知识树上</h3>
+    <form id="submitFormEl">
+      <div class="field">
+        <label for="sUrl">课件链接 *</label>
+        <input type="url" id="sUrl" required autocomplete="off" placeholder="https://...">
+        <div class="hint">支持 WorkBuddy 资料库、腾讯文档，或任何可公开访问的地址；能打开就会自动挂到对应知识点。</div>
+      </div>
+      <details id="sAdv">
+        <summary>补充信息（课件页面里已写明的可留空）</summary>
+        <div class="field"><label for="sName">课件名称</label><input id="sName" autocomplete="off" placeholder="留空则从页面里读"></div>
+        <div class="field"><label for="sAuthor">你的名字 <span class="opt">（会显示在课件卡片上）</span></label><input id="sAuthor" autocomplete="off" placeholder="例如：王老师"></div>
+        <div class="field"><label for="sNode">知识点编号 <span class="opt">（留空则从页面里读）</span></label><input id="sNode" autocomplete="off" placeholder="例如：bio-m-cell-division-junior"></div>
+        <div class="field"><label for="sDesc">一句话介绍</label><textarea id="sDesc" rows="2" placeholder="这节课讲什么、适合哪个年级"></textarea></div>
+      </details>
+      <div class="submit-actions">
+        <button class="submit-btn" type="submit" id="sBtn">提交课件链接</button>
+        <span class="submit-note">服务端会先打开链接确认可访问；成功后约 3–6 分钟即可在下方目录看到</span>
+      </div>
+      <div class="submit-result" id="sResult"></div>
+    </form>
+  </section>
+
+  <h3 class="sec-title" style="max-width:1160px;margin:0 auto 14px;padding:0 24px">分类展示 · 全部可用投稿课件</h3>
   <div class="controls">
     <div class="filter-bar" id="subjectBar"></div>
     <div class="search-row">
@@ -134,7 +183,7 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
     </details>
   </main>
 
-  <p class="foot">数据来源：community/index.json · 链接可访问性校验于 2026-12-26 · 新投稿请前往 <a href="/submit" style="color:#60a5fa">投稿入口</a></p>
+  <p class="foot">数据来源：community/index.json · 链接可访问性校验于 2026-12-26 · 投稿入口与分类展示同页，也可使用独立 <a href="/submit" style="color:#60a5fa">投稿表单页</a></p>
 </div>
 
 <script src="./data/submissions-directory.js"></script>
@@ -207,6 +256,59 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
     });
     $("catalog").innerHTML = html;
   }
+
+  // 同页投稿表单：直接 POST 到社区站 API（已开启 CORS）
+  var API = "https://teachany-community.pages.dev/api/submit-link";
+  var sf = $("submitFormEl"), sBtn = $("sBtn"), sResult = $("sResult");
+  var savedAuthor = localStorage.getItem("teachany_author");
+  if(savedAuthor) $("sAuthor").value = savedAuthor;
+  (function applyContext(){
+    var qs = new URLSearchParams(location.search);
+    if(qs.get("url")) $("sUrl").value = qs.get("url").trim();
+    if(qs.get("name")) $("sName").value = qs.get("name").trim();
+    if(qs.get("node_id")){ $("sNode").value = qs.get("node_id").trim(); $("sAdv").open = true; }
+  })();
+  function showResult(kind, html){
+    sResult.className = "submit-result show " + kind;
+    sResult.innerHTML = html;
+  }
+  sf.addEventListener("submit", async function(e){
+    e.preventDefault();
+    var url = $("sUrl").value.trim();
+    if(!url) return;
+    var author = $("sAuthor").value.trim();
+    if(author) localStorage.setItem("teachany_author", author);
+    var payload = {url:url};
+    [["sName","name"],["sAuthor","author"],["sNode","node_id"],["sDesc","description"]].forEach(function(p){
+      var v = $(p[0]).value.trim();
+      if(v) payload[p[1]] = v;
+    });
+    sBtn.disabled = true; sBtn.textContent = "正在打开链接确认…";
+    sResult.className = "submit-result";
+    try{
+      var resp = await fetch(API, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      });
+      var data = await resp.json();
+      if(resp.ok && data.ok){
+        showResult("ok", "<b>已挂上去了 ✓</b><br>课件已挂到知识点节点，其他老师很快就能在 TeachAny 上看到。"+
+          "<div class='kv'><span>"+esc(data.name||"")+"</span><span>"+esc(data.node_id||"")+"</span>"+
+          (data.tree ? "<span>"+esc(data.tree.replace("data/trees/",""))+"</span>" : "")+"</div>"+
+          "<div class='hint'>站点约 3–6 分钟后刷新即可在下方目录看到。</div>");
+        sf.reset();
+        if(author) $("sAuthor").value = author;
+      } else if(data.code === "DUPLICATE"){
+        showResult("ok", "<b>这条链接之前已经投过了</b><br>编号 <code>"+esc(data.course_id||"")+"</code>，不用重复提交。");
+      } else {
+        showResult("err", "<b>没能入库</b><br>"+esc(data.message||"请稍后再试")+
+          (data.link_status ? "<div class='hint'>链接返回状态码："+esc(data.link_status)+"</div>" : ""));
+      }
+    }catch(err){
+      showResult("err", "<b>网络出错</b><br>"+esc(err.message));
+    }finally{
+      sBtn.disabled = false; sBtn.textContent = "提交课件链接";
+    }
+  });
 
   $("q").addEventListener("input", render);
   $("stageSel").addEventListener("change", render);
