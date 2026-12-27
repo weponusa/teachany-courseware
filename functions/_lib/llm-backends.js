@@ -32,13 +32,13 @@ export function inferBackendIdForModel(model) {
   const m = String(model || '').trim();
   if (!m) return 'openrouter';
   if (!m.includes('/')) return 'paratera';
+  // 硅基流动命名优先（区分大小写：Qwen/ 归硅基，小写 qwen/ 归 OpenRouter）
+  if (/^(deepseek-ai|Qwen|THUDM|zai-org|baidu|Pro)\//.test(m)) {
+    return 'siliconflow';
+  }
   // OpenRouter 命名：qwen/、deepseek/、google/、anthropic/ 等
   if (/^(qwen|deepseek|google|anthropic|openai|meta-llama|z-ai|tencent|moonshotai|mistralai)\//i.test(m)) {
     return 'openrouter';
-  }
-  // 硅基流动命名：deepseek-ai/、Qwen/、THUDM/ 等
-  if (/^(deepseek-ai|Qwen|THUDM|zai-org|baidu|Pro\/)/i.test(m)) {
-    return 'siliconflow';
   }
   return 'openrouter';
 }

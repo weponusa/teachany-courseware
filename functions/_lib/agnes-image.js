@@ -42,11 +42,16 @@ export function getIpRpmLimit(env) {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 60) : 10;
 }
 
+export function getIpDailyLimit(env) {
+  const n = parseInt(String(env.IMAGE_GEN_IP_DAILY_LIMIT || '15'), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 200) : 15;
+}
+
 /** @param {string} raw */
 export function normalizeCourseId(raw) {
   const id = String(raw || '').trim().toLowerCase();
+  if (id === '_preflight_probe') return id;
   if (!/^[a-z0-9][a-z0-9_-]{2,79}$/.test(id)) return null;
-  if (id.startsWith('_') && id !== '_preflight_probe') return null;
   return id;
 }
 
@@ -104,6 +109,22 @@ export async function getIpUsageLastMinute(db, ipHash, rpmLimit) {
   `).bind(ipHash).first();
   const count = Number(row?.cnt || 0);
   return { count, limit: rpmLimit, exceeded: count >= rpmLimit };
+}
+
+/**
+ * 防止通过轮换随机 course_id 无限消耗 OpenRouter 生图额度
+ * @param {import('@cloudflare/workers-types').D1Database} db
+ * @param {string} ipHash
+ * @param {number} dailyLimit
+ */
+export async function getIpUsageLastDay(db, ipHash, dailyLimit) {
+  if (!ipHash) return { count: 0, limit: dailyLimit, exceeded: false };
+  const row = await db.prepare(`
+    SELECT COUNT(*) AS cnt FROM courseware_image_gen_logs
+    WHERE ip_hash = ? AND (error IS NULL OR error = '') AND datetime(created_at) > datetime('now', '-1 day')
+  `).bind(ipHash).first();
+  const count = Number(row?.cnt || 0);
+  return { count, limit: dailyLimit, exceeded: count >= dailyLimit };
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   getDb,
   getPerCourseLimit,
   getIpRpmLimit,
+  getIpDailyLimit,
   normalizeCourseId,
   normalizeSize,
   buildCoursewarePrompt,
@@ -26,10 +27,24 @@ import {
   releaseCourseImageSlot,
   logImageGen,
   getIpUsageLastMinute,
+  getIpUsageLastDay,
   callAgnesImageWithRetry,
   callOpenRouterImage,
   AGNES_MODEL,
 } from '../../_lib/agnes-image.js';
+
+function hasTrustedImageToken(request, env) {
+  const configured = [env?.TEACHANY_IMAGE_TOKEN, env?.LLM_PROXY_TOKEN, env?.PBL_LOG_TOKEN]
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  if (!configured.length) return false;
+  const headerToken = String(
+    request.headers.get('X-Image-Token') || request.headers.get('X-Proxy-Token') || ''
+  ).trim();
+  const auth = String(request.headers.get('Authorization') || '').trim();
+  const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  return configured.includes(headerToken) || (bearer && configured.includes(bearer));
+}
 
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -75,18 +90,32 @@ export async function onRequestPost(context) {
   const slot = String(body.slot || '').trim().slice(0, 32);
   const perCourseLimit = getPerCourseLimit(env);
   const ipRpmLimit = getIpRpmLimit(env);
+  const ipDailyLimit = getIpDailyLimit(env);
+  const trustedClient = hasTrustedImageToken(request, env);
   const ip = request.headers.get('CF-Connecting-IP') || '';
   const ipHash = await hashIp(ip);
   const userAgent = String(request.headers.get('User-Agent') || '').slice(0, 500);
 
-  const ipUsage = await getIpUsageLastMinute(db, ipHash, ipRpmLimit);
-  if (ipUsage.exceeded) {
-    return jsonResponse({
-      ok: false,
-      error: 'RATE_LIMIT',
-      message: `请求过于频繁，请 ${60} 秒后再试（每 IP 每分钟最多 ${ipRpmLimit} 次）`,
-      ip_rpm: ipUsage,
-    }, 429);
+  if (!trustedClient) {
+    const ipUsage = await getIpUsageLastMinute(db, ipHash, ipRpmLimit);
+    if (ipUsage.exceeded) {
+      return jsonResponse({
+        ok: false,
+        error: 'RATE_LIMIT',
+        message: `请求过于频繁，请 ${60} 秒后再试（每 IP 每分钟最多 ${ipRpmLimit} 次）`,
+        ip_rpm: ipUsage,
+      }, 429);
+    }
+
+    const dailyUsage = await getIpUsageLastDay(db, ipHash, ipDailyLimit);
+    if (dailyUsage.exceeded) {
+      return jsonResponse({
+        ok: false,
+        error: 'IP_DAILY_LIMIT',
+        message: `今日生图次数已达上限（每 IP 每日最多 ${ipDailyLimit} 张），请明日再试`,
+        ip_daily: dailyUsage,
+      }, 429);
+    }
   }
 
   const reservation = await reserveCourseImageSlot(db, courseId, perCourseLimit);

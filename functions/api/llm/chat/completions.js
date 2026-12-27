@@ -34,8 +34,7 @@ const RATE_WINDOW_MS = 60_000;
 const ipWindowMap = new Map();
 
 function isAllowedOrigin(origin) {
-  if (!origin) return false;
-  if (origin === 'null') return true; // 兼容离线下载的本地 HTML 课件（file://）
+  if (!origin || origin === 'null') return false;
   return (
     /^https:\/\/([a-z0-9-]+\.)?teachany\.cn$/i.test(origin)
     || /^https:\/\/([a-z0-9-]+\.)?teachany-courseware\.pages\.dev$/i.test(origin)

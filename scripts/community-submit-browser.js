@@ -5,7 +5,8 @@
 (function (global) {
   'use strict';
 
-  const SUBMIT_API = 'https://teachany-community.pages.dev/api/submit';
+  const SUBMIT_LINK_PAGE = './submissions.html';
+  const SUBMIT_LINK_API = 'https://teachany-community.pages.dev/api/submit-link';
   const MAX_PACKAGE_MB = 5;
   const JSZIP_CDN = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
 
@@ -170,14 +171,46 @@
       packageBase64,
     };
 
-    onProgress('uploading', '正在提交到社区…');
-    const resp = await fetch(SUBMIT_API, {
+    onProgress('uploading', '准备链接投稿…');
+    // 旧的 /api/submit 整包 PR 上传接口已下线，统一改走免审外链投稿（/api/submit-link）。
+    const qs = new URLSearchParams();
+    if (manifest.name) qs.set('name', manifest.name);
+    if (manifest.node_id) qs.set('node_id', manifest.node_id);
+    const submitUrl = `${SUBMIT_LINK_PAGE}?${qs.toString()}`;
+
+    const hostedUrl = String(
+      options.url || global.prompt(
+        '社区已升级为「免审外链直推」：请粘贴你发布后的课件在线链接（如 WorkBuddy / Pages / 腾讯文档链接）。\n'
+        + '如尚未发布，留空点击取消，可先将课件发布为在线应用后再到「社区投稿」页提交。',
+        ''
+      ) || ''
+    ).trim();
+
+    if (!hostedUrl) {
+      if (global.confirm('未填写在线链接。是否打开「社区投稿」页面查看投稿说明？')) {
+        global.open(submitUrl, '_blank', 'noopener,noreferrer');
+      }
+      throw new Error('已取消：请先将课件发布为公开链接后再提交');
+    }
+
+    const linkPayload = {
+      url: hostedUrl,
+      name: manifest.name,
+      node_id: manifest.node_id,
+      subject: manifest.subject,
+      grade: manifest.grade,
+      author,
+      description: manifest.description || manifest.description_zh || '',
+      tags: Array.isArray(manifest.tags) ? manifest.tags : [],
+    };
+
+    const resp = await fetch(SUBMIT_LINK_API, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(linkPayload),
     });
 
     let data = {};
@@ -197,12 +230,13 @@
       sizeBytes,
       author,
       data,
-      message: '已提交！GitHub Actions 将自动质检并合并，通过后出现在 Gallery「用户共创」筛选中。',
+      message: data.message || '已免审直推入库！站点约 3–6 分钟后刷新即可在知识地图与社区页看到。',
     };
   }
 
   global.TeachAnyCommunitySubmit = {
-    SUBMIT_API,
+    SUBMIT_API: SUBMIT_LINK_API,
+    SUBMIT_LINK_PAGE,
     MAX_PACKAGE_MB,
     packImportedCourse,
     runQualityGate,
