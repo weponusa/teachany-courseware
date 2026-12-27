@@ -98,5 +98,13 @@ window.TEACHANY_APPS = [
     tag: "动画 · 亲子",
     url: "./peppa-workbuddy.html",
     icon: "peppa"
+  },
+  {
+    id: "microduck-tutor",
+    name: "小鸭机器人 · 强化学习课堂",
+    desc: "八关互动课程 + 3D 物理模拟器，在浏览器里亲手训练机器人学会站立与行走",
+    tag: "AI · 强化学习",
+    url: "https://weponusa.github.io/microduck-tutor/",
+    icon: "microduck"
   }
 ];
