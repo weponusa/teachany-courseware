@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MicroDuck 物理沙盒 · 真实训练与策略测试</title>
+<link rel="stylesheet" href="./css/style.css" />
+<link rel="stylesheet" href="./css/site.css" />
+<link rel="stylesheet" href="./css/cockpit.css" />
+<script src="./js/site.js" defer></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+</head>
+<body data-site-root="./" data-site-page="simulator">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">M</div>
+    <div class="brand-text">
+      <h1>MicroDuck 物理沙盒</h1>
+      <p>Pollen Robotics 开源双足桌面机器人 · MuJoCo 物理引擎跑在浏览器里</p>
+    </div>
+  </div>
+  <div class="statusbar" id="statusbar">
+    <span class="pill"><b id="engine-version">—</b> MuJoCo</span>
+    <span class="pill">步长 <b id="timestep">—</b></span>
+    <span class="pill">自由度 <b id="dof">—</b></span>
+    <span class="pill">FPS <b id="fps">—</b></span>
+  </div>
+</header>
+
+<main class="layout">
+
+  <section class="stage" id="stage">
+    <canvas id="view"></canvas>
+
+    <section class="training-cockpit" id="training-cockpit" aria-label="行走训练与神经网络驾驶舱" hidden>
+      <div class="cockpit-robot-hud">
+        <span class="robot-hud-mode">MICRODUCK · <b id="robot-hud-task">WALK</b></span>
+        <span>POLICY <b>50 Hz</b></span><span>REWARD <b id="robot-hud-reward">—</b></span><span>SPEED <b id="robot-hud-speed">—</b></span>
+        <button id="cockpit-play">暂停物理</button><button id="cockpit-poke">推一下</button>
+      </div>
+      <header class="cockpit-header">
+        <div class="cockpit-title"><span>ROBOT BRAIN ENGINE</span><b>训练驾驶舱</b></div>
+        <div class="cockpit-live"><span id="cockpit-source">等待策略数据</span><small id="cockpit-task-note">真实网络 · 真实物理 · 非装饰动画</small></div>
+        <div class="cockpit-controls">
+          <select id="cockpit-task" aria-label="驾驶舱训练任务"><option value="stand">站立</option><option value="walk">行走实验</option></select>
+          <button id="cockpit-start">开始训练</button><button id="cockpit-pause">暂停</button><button id="cockpit-test">测试 actor</button>
+          <button id="cockpit-close" title="退出驾驶舱">×</button>
+        </div>
+      </header>
+      <nav class="cockpit-pipeline" aria-label="强化学习数据链">
+        <button data-pipeline="sense" class="active"><i>01</i> SENSE <span>观测</span></button><b>→</b>
+        <button data-pipeline="estimate"><i>02</i> ESTIMATE <span>网络前向</span></button><b>→</b>
+        <button data-pipeline="act"><i>03</i> ACT <span>关节动作</span></button><b>→</b>
+        <button data-pipeline="learn"><i>04</i> LEARN <span>奖励与 PPO</span></button>
+      </nav>
+      <div class="cockpit-grid">
+        <aside class="cockpit-panel cockpit-obs-panel" data-panel="sense">
+          <div class="cockpit-panel-title"><span>SENSE / INPUT</span><b>机器人感知</b><em id="cockpit-obs-dim">—</em></div>
+          <div class="cockpit-observations" id="cockpit-observations"></div>
+        </aside>
+        <section class="cockpit-panel cockpit-network-panel" data-panel="estimate">
+          <div class="cockpit-panel-title">
+            <span>ESTIMATE / ACTOR</span><b>神经网络状态</b>
+            <div class="cockpit-view-tabs"><button id="cockpit-view-topology" class="active">空间拓扑</button><button id="cockpit-view-layers">层级结构</button><button id="cockpit-forward">▶ 前向一遍</button></div>
+          </div>
+          <canvas id="cockpit-network-canvas" aria-label="可点击的真实 actor 神经网络"></canvas>
+          <div class="cockpit-network-legend"><span><i class="positive"></i>正值 / 正权重</span><span><i class="negative"></i>负值 / 负权重</span><span>真实激活 · 每节点最强 6 条入边</span></div>
+          <pre id="cockpit-neuron-detail">点一个神经元，看它的输入、权重、bias 和激活结果。</pre>
+        </section>
+        <aside class="cockpit-panel cockpit-action-panel" data-panel="act">
+          <div class="cockpit-panel-title"><span>ACT / OUTPUT</span><b>动作与步态</b><button id="cockpit-actions-toggle">全部 14 路</button></div>
+          <small id="cockpit-action-mode" class="cockpit-action-mode">actor 输出</small>
+          <div class="cockpit-actions" id="cockpit-actions"></div>
+          <div class="cockpit-gait-head"><b>GAIT / CONTACT</b><span id="cockpit-speed">—</span></div>
+          <canvas id="cockpit-gait-canvas" aria-label="步态相位与直立状态"></canvas>
+          <div class="cockpit-feet"><span id="cockpit-left-foot" class="cockpit-foot">左脚</span><span id="cockpit-right-foot" class="cockpit-foot">右脚</span></div>
+        </aside>
+      </div>
+      <footer class="cockpit-bottom" data-panel="learn">
+        <div class="cockpit-kpis">
+          <div><span>即时奖励</span><b id="cockpit-reward">—</b></div>
+          <div><span>回合回报</span><b id="cockpit-return">—</b></div>
+          <div><span>critic 估值</span><b id="cockpit-critic">—</b></div>
+          <div><span>前进位移</span><b id="cockpit-distance">—</b></div>
+          <div><span>回合状态</span><b id="cockpit-episode">—</b></div>
+          <div><span>PPO 轮次</span><b id="cockpit-iteration">0</b></div>
+        </div>
+        <div class="cockpit-chart-grid">
+          <section class="cockpit-chart-card"><header><span>LEARN / RETURN + LOSS</span><small>actor <b id="cockpit-policy-loss">—</b> · critic <b id="cockpit-value-loss">—</b> · H <b id="cockpit-entropy">—</b></small></header><canvas id="cockpit-loss-chart"></canvas></section>
+          <section class="cockpit-chart-card"><header><span>ACT / JOINT SIGNAL</span><small>动作随时间变化</small></header><canvas id="cockpit-action-chart"></canvas></section>
+          <section class="cockpit-chart-card"><header><span>SENSE / IMU</span><small>角速度 x / y / z</small></header><canvas id="cockpit-imu-chart"></canvas></section>
+          <section class="cockpit-chart-card"><header><span>GAIT / PHASE</span><small>相位 sin / cos</small></header><canvas id="cockpit-phase-chart"></canvas></section>
+        </div>
+      </footer>
+    </section>
+
+    <button id="btn-cockpit-mode" class="cockpit-mode-launch" aria-pressed="false">▦ 训练驾驶舱</button>
+    <button id="btn-sensor-mode" class="sensor-mode-launch" aria-pressed="false">◎ 传感器拆解</button>
+
+    <div class="stage-hint" id="stage-hint">
+      <kbd>拖拽</kbd> 旋转视角 · <kbd>滚轮</kbd> 缩放 · <kbd>直接拖机器人</kbd> 施加外力
+    </div>
+
+    <div class="tilt-hint" id="tilt-hint" hidden>
+      静态位置控制撑不住这个姿态（真机靠强化学习控制器平衡）· 把「舵机刚度」拉到 8× 或开悬吊
+    </div>
+
+    <div class="toolbar">
+      <button id="btn-play" class="btn primary" title="空格键切换">暂停</button>
+      <button id="btn-step" class="btn" title="前进 20 ms：10 个物理步，也是 1 次策略决策">单步 20 ms</button>
+      <button id="btn-reset" class="btn">重置</button>
+      <span class="divider"></span>
+      <div class="speeds" role="group" aria-label="仿真速度">
+        <button class="chip" data-speed="0.25">0.25×</button>
+        <button class="chip active" data-speed="1">1×</button>
+        <button class="chip" data-speed="2">2×</button>
+      </div>
+      <span class="divider"></span>
+      <button id="btn-collision" class="btn toggle">碰撞体</button>
+      <button id="btn-camera" class="btn">视角复位</button>
+      <button id="btn-poke" class="btn">推一下</button>
+    </div>
+
+    <div class="loading" id="loading">
+      <div class="loading-box">
+        <div class="spinner"></div>
+        <div class="loading-title" id="loading-title">启动 MuJoCo 引擎…</div>
+        <div class="loading-bar"><i id="loading-fill"></i></div>
+        <div class="loading-note">模型与引擎全部本地加载，不会上传任何数据</div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <section class="card">
+      <div class="card-head">
+        <h2>场景</h2>
+        <button id="btn-reload" class="link" hidden>重新载入</button>
+      </div>
+      <select id="scene-select" class="select" disabled>
+        <option value="scene.xml">站立 · 地面接触（scene）</option>
+        <option value="scene_walk.xml">行走模型 · 仅自碰撞（scene_walk）</option>
+        <option value="scene_rollers.xml">滚轮脚（scene_rollers）</option>
+      </select>
+    </section>
+
+    <section class="card sensor-card" id="sensor-card">
+      <div class="card-head">
+        <h2>传感器互动拆解</h2>
+        <span class="mode-badge" id="sensor-mode-badge">9 个观察点</span>
+      </div>
+      <p class="card-note">点三维模型上的标签，看它怎样“站稳、看路、互动”。真实仿真读数与教学示意分开标注。</p>
+      <a class="btn wide hardware-course-link" href="./hardware.html">打开电路板与传感器拆解课 · 13 讲 →</a>
+      <button id="btn-sensor-toggle" class="btn wide" aria-pressed="false">进入传感器模式</button>
+      <div id="sensor-explorer-body" class="sensor-explorer-body" hidden>
+        <div class="sensor-topic-list" id="sensor-topic-list" role="group" aria-label="选择传感器"></div>
+        <div class="sensor-detail-head">
+          <h3 id="sensor-title">前置摄像头</h3>
+          <span id="sensor-status" class="sensor-status">官方确认</span>
+        </div>
+        <p id="sensor-description" class="sensor-description"></p>
+        <div id="sensor-reading" class="sensor-reading">等待模型载入</div>
+        <a id="sensor-hardware-link" class="sensor-hardware-link" href="./hardware.html#camera">打开对应的电路与传感器拆解课 →</a>
+        <div id="sensor-tof-control" class="sensor-tof-control" hidden>
+          <label for="sensor-tof-distance">演示障碍距离 <b id="sensor-tof-value">40 cm</b></label>
+          <input id="sensor-tof-distance" type="range" min="10" max="100" step="5" value="40" />
+          <small>拖动看 64 个测距点如何变化；这是教学演示，不是真实 ToF 数据。</small>
+        </div>
+        <button id="sensor-demo" class="btn wide" hidden>运行互动演示</button>
+        <details class="sensor-facts">
+          <summary>规格、来源与事实边界</summary>
+          <p id="sensor-boundary"></p>
+          <ul>
+            <li>官方现售产品：15 个电机、25 cm、800 g 以下、50 Hz 机载策略环。</li>
+            <li>官方预售：399 美元（税费和运费另计），2026 年 8 月 27 日开订。</li>
+            <li>计算与电池：RK3566 + AI 加速器，1 GB 内存、32 GB 存储；NP-F550 2600 mAh 可拆电池，续航约 1 小时（随使用变化）。</li>
+            <li>本网页教学模型：14 路执行器；不能把 14 路策略观测当成整机全部硬件。</li>
+            <li>相机分辨率/视场角、ToF 量程和无线电版本仍未最终公布。</li>
+            <li>整机不是完整开源硬件；RPI Robot HAT 已单独开放 KiCad / PCB / BOM，但 imu_to_dxl、制造级机械 CAD、完整线束与整机 BOM 未公开。</li>
+          </ul>
+          <div class="sensor-source-links">
+            <a href="https://pollen-robotics.com/microduck/press-kit/" target="_blank" rel="noreferrer">官方规格与未定项 ↗</a>
+            <a href="https://github.com/pollen-robotics/microduck" target="_blank" rel="noreferrer">官方软件栈 ↗</a>
+            <a href="https://github.com/pollen-robotics/elec_RPI_Robot_HAT" target="_blank" rel="noreferrer">官方 HAT 硬件 ↗</a>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="card training-card">
+      <div class="card-head">
+        <h2>真实训练室 · PPO</h2>
+        <span class="mode-badge" id="training-badge">尚未开始</span>
+      </div>
+      <p class="card-note">这里会真的更新 actor 和 critic 的权重，不是播放预录轨迹。训练在独立物理环境中进行；左侧画面只用于测试。</p>
+      <div class="training-selects">
+        <label>训练任务
+          <select id="training-task" class="select">
+            <option value="stand">站立：尽量久地保持直立</option>
+            <option value="walk">行走实验：目标前进 5 cm/s</option>
+          </select>
+        </label>
+        <label>初始权重
+          <select id="training-init" class="select">
+            <option value="scratch">从零开始：随机小权重</option>
+            <option value="pretrained">站立微调：载入已有 actor</option>
+            <option value="resume">继续本地检查点</option>
+          </select>
+        </label>
+      </div>
+      <div class="training-actions">
+        <button id="btn-train-start" class="btn primary">开始训练</button>
+        <button id="btn-train-pause" class="btn" disabled>暂停</button>
+        <button id="btn-train-reset" class="btn" title="清空当前任务的本地检查点并重新初始化">重新初始化</button>
+      </div>
+      <div class="training-state" id="training-state">选择任务后开始。站立可从零训练，也可用现有策略微调；行走使用独立 43 维观测和独立权重。</div>
+      <dl class="telemetry training-metrics">
+        <div><dt>训练轮次</dt><dd id="train-iteration">0</dd></div>
+        <div><dt>物理决策步</dt><dd id="train-steps">0</dd></div>
+        <div><dt>平均回合回报</dt><dd id="train-return">—</dd></div>
+        <div><dt>最近回合回报</dt><dd id="train-last-return">—</dd></div>
+        <div><dt>策略损失</dt><dd id="train-policy-loss">—</dd></div>
+        <div><dt>价值损失</dt><dd id="train-value-loss">—</dd></div>
+        <div><dt>探索熵</dt><dd id="train-entropy">—</dd></div>
+        <div><dt>actor 权重指纹</dt><dd id="train-checksum">—</dd></div>
+      </dl>
+      <canvas id="training-chart" class="training-chart" width="640" height="180" aria-label="训练回报与损失曲线"></canvas>
+      <div class="training-walk-metrics" id="training-walk-metrics" hidden>
+        <span>位移 <b id="train-distance">—</b></span>
+        <span>前进速度 <b id="train-vx">—</b></span>
+        <span>横移速度 <b id="train-vy">—</b></span>
+      </div>
+      <div class="training-actions secondary">
+        <button id="btn-train-test" class="btn" disabled>测试当前策略</button>
+        <button id="btn-train-export" class="btn" disabled>导出策略 JSON</button>
+        <button id="btn-train-save" class="btn" disabled>保存检查点</button>
+      </div>
+      <p class="checkpoint-note" id="checkpoint-note">暂停只冻结本次训练；保存检查点后，刷新页面也能继续。</p>
+      <details class="training-details">
+        <summary>这套训练到底在算什么？</summary>
+        <p>每 20 ms 做一次决策。actor 产出 14 个关节动作，critic 估计状态价值；一批真实物理轨迹经过 GAE 和 PPO 裁剪更新。损失来自反向传播，回报来自 MuJoCo，不由界面生成。</p>
+        <p id="training-task-note">站立：36 维观测，45° 倾斜或低于 6 cm 终止，500 步超时。超时截断会用 critic  bootstrap，不与摔倒混为一谈。</p>
+        <p class="experiment-warning" id="walk-warning" hidden>行走目前是训练实验：回报上升或位置移动不等于已经走稳。还要检查完整碰撞、左右脚交替、摆动相和非预期身体触地。</p>
+      </details>
+    </section>
+
+    <section class="card policy-card">
+      <div class="card-head">
+        <h2>策略测试台</h2>
+        <span class="mode-badge" id="policy-mode-badge">手动控制</span>
+      </div>
+      <div class="mode-switch" role="group" aria-label="控制方式">
+        <button id="btn-manual" class="active" aria-pressed="true">手动调关节</button>
+        <button id="btn-policy-control" aria-pressed="false" disabled>真实策略接管</button>
+      </div>
+      <div class="param policy-eval-row">
+        <div class="param-head">
+          <label for="policy-eval">策略执行方式</label>
+          <span class="value" id="policy-structure">36 → 64 → 64 → 14</span>
+        </div>
+        <select id="policy-eval" class="select" disabled>
+          <option value="deterministic">确定性：每次直接取动作均值</option>
+          <option value="sample">采样：加入训练时学到的随机噪声</option>
+        </select>
+      </div>
+      <p class="card-note" id="policy-note">载入真实 PPO 策略后，可让它每 20 ms 读取 36 个数并调整 14 个关节。</p>
+      <dl class="telemetry rl-metrics">
+        <div><dt>本步奖励</dt><dd id="r-reward">—</dd></div>
+        <div><dt>累计回报</dt><dd id="r-return">—</dd></div>
+        <div><dt>直立度</dt><dd id="r-upright">—</dd></div>
+        <div><dt>回合进度</dt><dd id="r-episode">—</dd></div>
+      </dl>
+      <div class="episode-state" id="r-done">策略模式尚未开启</div>
+      <details class="policy-details">
+        <summary id="policy-vector-title">拆开看这一次决策：36 维输入 / 14 维输出</summary>
+        <div class="formula-note" id="policy-formula">动作不是绝对角度：目标角 = STAND 角度 + 0.35 × 动作<br>奖励 = 1 + 0.5 × max(直立度, 0) − 0.02 × 动作平方和 ÷ 14</div>
+        <h3 id="policy-obs-title">输入：网络此刻看到的 36 个数</h3>
+        <div class="vector-list" id="policy-obs"></div>
+        <h3>输出：14 个关节的目标角偏移</h3>
+        <div class="vector-list actions" id="policy-act"></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>姿态预设</h2></div>
+      <div class="pose-row" id="pose-row"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>仿真参数</h2>
+        <span class="hint-inline">改的是模型本体参数</span>
+      </div>
+
+      <div class="param">
+        <div class="param-head">
+          <label for="kp-scale">舵机刚度 kp</label>
+          <span class="value" id="kp-value">1.0×</span>
+        </div>
+        <input id="kp-scale" type="range" min="0.2" max="8" step="0.1" value="1" />
+        <p class="card-note" id="kp-note">1× 是官方辨识的真机参数（kp≈0.55 N·m/rad），拉高只是让静态站立成立。</p>
+      </div>
+
+      <button id="btn-suspend" class="btn wide">悬吊模式：关</button>
+      <p class="card-note">悬吊把躯干钉在空中，方便单独拨关节；关掉就是真实落地。</p>
+    </section>
+
+    <section class="card grow">
+      <div class="card-head">
+        <h2>关节控制</h2>
+        <span class="hint-inline">拖动滑块 = 给舵机下达目标角</span>
+      </div>
+      <div id="joint-controls" class="joints"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>状态</h2></div>
+      <dl class="telemetry" id="telemetry">
+        <div><dt>离地高度</dt><dd id="t-height">—</dd></div>
+        <div><dt>俯仰 / 横滚</dt><dd id="t-tilt">—</dd></div>
+        <div><dt>接触点</dt><dd id="t-contact">—</dd></div>
+        <div><dt>仿真时间</dt><dd id="t-time">—</dd></div>
+      </dl>
+    </section>
+  </aside>
+
+</main>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

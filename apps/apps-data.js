@@ -32,7 +32,7 @@ window.TEACHANY_APPS = [
     name: "唐诗三百首",
     desc: "唐诗三百首互动全览站，多线索串联阅读与赏析，支持离线单文件",
     tag: "语文 · 古诗",
-    url: "https://weponusa.github.io/tangshi-300/",
+    url: "./tangshi-300/",
     icon: "tangshi"
   },
   {
@@ -40,7 +40,7 @@ window.TEACHANY_APPS = [
     name: "镜花缘 · 航海探索",
     desc: "《镜花缘》七章 3D 航海探索游戏，游历六国风物、收集镜花",
     tag: "语文 · 3D 游戏",
-    url: "https://weponusa.github.io/jinghua-voyage/",
+    url: "./jinghua-voyage/",
     icon: "jinghua"
   },
   {
@@ -64,7 +64,7 @@ window.TEACHANY_APPS = [
     name: "庞贝 · 灰烬黎明",
     desc: "以庞贝古城遗址为场景的浏览器 FPS 与沉浸式参观导览",
     tag: "历史 · 3D 探索",
-    url: "https://weponusa.github.io/pompeii-fps/",
+    url: "./pompeii-fps/",
     icon: "pompeii"
   },
   {
@@ -104,7 +104,7 @@ window.TEACHANY_APPS = [
     name: "小鸭机器人 · 强化学习课堂",
     desc: "八关互动课程 + 3D 物理模拟器，在浏览器里亲手训练机器人学会站立与行走",
     tag: "AI · 强化学习",
-    url: "https://weponusa.github.io/microduck-tutor/",
+    url: "./microduck-tutor/",
     icon: "microduck"
   }
 ];

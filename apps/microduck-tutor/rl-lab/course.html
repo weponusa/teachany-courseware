@@ -1,0 +1,3619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>八关互动课程 · MicroDuck Tutor</title>
+<link rel="stylesheet" href="../css/site.css" />
+<script src="../js/site.js" defer></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "../vendor/three/three.module.js",
+    "three/addons/": "../vendor/three/addons/"
+  }
+}
+</script>
+<style>
+  :root {
+    --ink: #18222d;
+    --ink-soft: #4e5b68;
+    --ink-faint: #8894a1;
+    --line: #e3e7ed;
+    --line-soft: #eef1f5;
+    --bg: #f6f7f9;
+    --card: #fff;
+    --accent: #d98324;
+    --accent-soft: #fdf4e8;
+    --accent-line: #f0d2a8;
+    --good: #1f7a60;
+    --good-soft: #eaf5f0;
+    --bad: #b8412f;
+    --bad-soft: #fbeeec;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+
+  .bar { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 22px;
+    background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar .name { font-size: 14px; font-weight: 650; }
+  .bar .name span { color: var(--ink-faint); font-weight: 400; margin-left: 8px; font-size: 12px; }
+  .score { margin-left: auto; font-size: 12px; color: var(--ink-soft); font-family: var(--mono); }
+  .score b { color: var(--accent); font-size: 14px; }
+  .steps { display: flex; gap: 5px; }
+  .step-dot {
+    width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+    background: #f4f6f8; border: 1px solid transparent; cursor: pointer; transition: all 0.15s;
+  }
+  .step-dot:hover { border-color: var(--line); }
+  .step-dot.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .step-dot.done { background: var(--good-soft); color: var(--good); border-color: #cfe9df; }
+
+  main { flex: 1; min-height: 0; position: relative; }
+  .station { position: absolute; inset: 0; padding: 20px 28px 56px; overflow-y: auto; display: none; }
+  .station.on { display: flex; flex-direction: column; }
+  .station .inner { width: 100%; margin-top: auto; margin-bottom: auto; }
+  .inner { max-width: 1100px; margin: 0 auto; }
+
+  .mission {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: 10px; margin-bottom: 14px;
+    background: var(--accent-soft); border: 1px solid var(--accent-line);
+    font-size: 12.5px; color: #7a4f11;
+  }
+  .mission .tag {
+    font-size: 10px; letter-spacing: 1px; background: var(--accent); color: #fff;
+    padding: 2px 7px; border-radius: 5px;
+  }
+  .mission .state { margin-left: auto; font-family: var(--mono); font-size: 11.5px; }
+  .mission.ok { background: var(--good-soft); border-color: #cfe9df; color: #14614c; }
+  .mission.ok .tag { background: var(--good); }
+  .mission.ok .state { color: var(--good); }
+
+  h1 { font-size: 22px; margin: 0 0 5px; font-weight: 650; letter-spacing: -0.2px; }
+  .sub { font-size: 13px; color: var(--ink-faint); margin: 0 0 16px; }
+  p { font-size: 13.5px; line-height: 1.75; color: var(--ink-soft); margin: 0 0 10px; }
+  strong { color: var(--ink); font-weight: 650; }
+  em { font-style: normal; background: linear-gradient(transparent 62%, #fbe6c6 62%); padding: 0 2px; }
+
+  .split { display: grid; grid-template-columns: 392px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 13px; padding: 11px 13px; }
+  .card h4 { margin: 0 0 3px; font-size: 13px; font-weight: 650; }
+  .card .hint { font-size: 11.5px; color: var(--ink-faint); margin: 0 0 8px; line-height: 1.55; }
+
+  button, .lesson-link {
+    font: inherit; font-size: 12.5px; padding: 7px 13px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--ink); cursor: pointer; transition: background 0.12s;
+  }
+  .lesson-link { display: inline-block; text-align: center; text-decoration: none; }
+  button:hover, .lesson-link:hover { background: #f6f8fa; }
+  button:disabled { opacity: 0.38; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #c8761c; }
+  .btnrow { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  #st2 .lesson-link { grid-column: 1 / -1; }
+
+  #grid { display: block; width: 100%; height: 222px; }
+
+  .dpad { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(2, 30px);
+    gap: 5px; justify-content: center; margin: 8px 0 2px; }
+  .dpad button { padding: 0; font-size: 15px; font-family: var(--mono); }
+  .dpad .up { grid-column: 2; grid-row: 1; }
+  .dpad .left { grid-column: 1; grid-row: 2; }
+  .dpad .down { grid-column: 2; grid-row: 2; }
+  .dpad .right { grid-column: 3; grid-row: 2; }
+
+  .playrow { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
+  #st2 .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .race { display: flex; gap: 6px; flex: 1; min-width: 0; }
+  .race .racer { flex: 1; min-width: 0; }
+  .racer { border: 1px solid var(--line); border-radius: 9px; padding: 5px 9px; background: #fbfcfd; }
+  .racer i { font-style: normal; font-size: 10.5px; color: var(--ink-faint); display: block; }
+  .racer b { font-family: var(--mono); font-size: 16px; }
+  .racer em { display: block; font-style: normal; background: none; padding: 0; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); margin-top: 1px; }
+  .racer.win { border-color: #cfe9df; background: var(--good-soft); }
+  .racer.win b { color: var(--good); }
+
+  .log { display: flex; flex-direction: column; gap: 4px; max-height: 98px; overflow: hidden; }
+  .log .row { font-size: 12px; line-height: 1.55; color: var(--ink-soft);
+    padding-bottom: 5px; border-bottom: 1px solid var(--line-soft); }
+  .log .row b { color: var(--ink); }
+  .log .empty { font-size: 12px; color: var(--ink-faint); }
+
+  .qmini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .qcell { border: 1px solid var(--line); border-radius: 7px; padding: 5px 3px; text-align: center;
+    font-family: var(--mono); font-size: 10.5px; color: var(--ink-soft); background: #fbfcfd; }
+  .qcell .dir { font-size: 11.5px; color: var(--ink-faint); display: block; font-family: -apple-system, sans-serif; }
+  .qcell .num { font-size: 12.5px; color: var(--ink); font-weight: 600; }
+  .qcell .unit { font-size: 9px; color: var(--ink-faint); }
+  .qcell.touched { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(217,131,36,0.14); }
+  .qcell .delta { display: block; font-size: 8.5px; color: var(--accent); }
+
+  .slider-row { display: grid; grid-template-columns: 96px 1fr 56px; gap: 9px; align-items: center;
+    font-size: 12.5px; color: var(--ink-soft); margin-bottom: 7px; }
+  .slider-row output { font-family: var(--mono); font-size: 12px; text-align: right; color: var(--ink); }
+  input[type="range"] { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; width: 100%; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: #f0dcc0; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px;
+    border-radius: 50%; background: #fff; border: 2px solid var(--accent);
+  }
+
+  .big { font-family: var(--mono); font-size: 30px; color: var(--accent); letter-spacing: -1px; line-height: 1.15; }
+  .big small { font-size: 12px; letter-spacing: 0; color: var(--ink-faint); }
+
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .badge { font-size: 11.5px; padding: 5px 10px; border-radius: 999px;
+    border: 1px dashed var(--line); color: var(--ink-faint); background: #fbfcfd; }
+  .badge.on { border-style: solid; border-color: #cfe9df; background: var(--good-soft); color: var(--good); }
+  .badge.live { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: #8a5a10; font-weight: 600; }
+  button.mini { font-size: 11px; padding: 3px 9px; border-radius: 999px; margin-left: auto; }
+
+  .kpis { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 10px; }
+  .kpi { flex: 1 1 88px; background: #fbfcfd; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+  .kpi b { display: block; font-family: var(--mono); font-size: 14px; }
+  .kpi i { font-style: normal; font-size: 10px; color: var(--ink-faint); }
+
+  .note { margin-top: 10px; padding: 9px 11px; border-radius: 8px; font-size: 12px; line-height: 1.6;
+    background: #fbfcfd; border: 1px dashed var(--line); color: var(--ink-soft); }
+  .note.warn { background: var(--bad-soft); border-color: #f3d3cd; }
+  .note.good { background: var(--good-soft); border-color: #cfe9df; }
+  .note b { color: var(--accent); }
+  .note.warn b { color: var(--bad); }
+  .note.good b { color: var(--good); }
+
+  .hardware-bridge { margin-top: 9px; padding: 9px 10px; border: 1px solid #cfe0d9; border-radius: 9px; background: #f5faf8; }
+  .hardware-bridge-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #236c5b; font-size: 11.5px; }
+  .hardware-bridge-head a, .part-hardware-link { color: #236c5b; font-weight: 650; text-decoration: none; }
+  .hardware-bridge-head a:hover, .part-hardware-link:hover { text-decoration: underline; }
+  .hardware-bridge > p { margin: 4px 0 7px; font-size: 10.5px; line-height: 1.5; }
+  .hardware-part-buttons { display: flex; gap: 4px; flex-wrap: wrap; }
+  .hardware-part-button { padding: 4px 7px; border-color: #d5e3dd; color: #41685e; font-size: 10px; }
+  .hardware-part-button.active { border-color: #388573; background: #dfeee8; color: #1f6b58; }
+  .part-hardware-link { display: inline-block; margin-top: 6px; }
+  .hardware-part-note { border-color: #bcd8cc; background: #f2f9f6; }
+
+  .formula { font-family: var(--mono); font-size: 12px; line-height: 1.7; background: #f8fafc;
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; color: var(--ink-soft); white-space: pre-wrap; }
+
+  .duckstage { display: block; width: 100%; height: 170px; border-radius: 10px;
+    background: radial-gradient(120% 100% at 50% 0%, #fdfefe 0%, #f2f5f8 70%, #e8edf2 100%);
+    border: 1px solid var(--line); }
+  .duckstage.tall { height: 210px; }
+  .duckstage.short { height: 142px; }
+  .duckrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  #duck3d { display: block; width: 100%; height: 306px; border-radius: 10px;
+    background: radial-gradient(120% 100% at 50% 0%, #ffffff 0%, #eef2f6 62%, #e2e8ef 100%);
+    border: 1px solid var(--line); cursor: grab; touch-action: none; }
+  #duck3d:active { cursor: grabbing; }
+  .jointbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .jointbtns button { padding: 8px 4px; font-size: 12px; }
+  .jointbtns button.on { background: var(--accent-soft); border-color: var(--accent-line); color: #8a5a10; font-weight: 600; }
+
+  .obslist { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  .obsrow, .outrow { display: grid; grid-template-columns: 34px 56px 32px 1fr; align-items: center;
+    gap: 4px; font-size: 9.5px; line-height: 1.3; padding: 0.5px 0; }
+  .obsrow .g { color: var(--ink-faint); font-size: 9.5px; }
+  .obsrow .n, .outrow .n { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .obsrow .v, .outrow .v { font-family: var(--mono); text-align: right; color: var(--ink); }
+  .obsrow .bar, .outrow .bar { height: 5px; background: #f0f2f5; border-radius: 3px; overflow: hidden; }
+  .obsrow .bar i, .outrow .bar i { display: block; height: 100%; width: 0; transition: width 0.1s; }
+
+  .outlist { display: flex; flex-direction: column; gap: 1px; }
+  .outrow { grid-template-columns: 66px 1fr 42px; }
+
+  .heatrow { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin-top: 6px; }
+  .heatrow .cell { aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: #fff; cursor: pointer; }
+  .heatrow .cell:hover { border-color: var(--accent); }
+  .specgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .spec { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: #fbfcfd; }
+  .spec b { display: block; font-family: var(--mono); font-size: 14px; color: var(--ink); }
+  .spec i { font-style: normal; font-size: 10px; color: var(--ink-faint); }
+  .duckcap { font-size: 11.5px; color: var(--ink-faint); text-align: center; margin-top: 3px; }
+  .duckcap b { color: var(--ink); font-family: var(--mono); }
+  #curve { display: block; width: 100%; height: 220px; }
+  #trace { display: block; width: 100%; height: 132px; }
+  img.plot { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; }
+
+  .plotwrap { position: relative; user-select: none; }
+  .plotwrap .ruler {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent);
+    left: 46%; cursor: ew-resize; touch-action: none;
+  }
+  .plotwrap .ruler::before {
+    content: ""; position: absolute; top: -7px; left: -6px;
+    width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--accent);
+  }
+  .plotwrap .ruler span {
+    position: absolute; top: 6px; left: 6px; white-space: nowrap;
+    font-family: var(--mono); font-size: 10.5px; color: #7a4f11;
+    background: rgba(255,255,255,0.92); border: 1px solid var(--accent-line);
+    padding: 1px 5px; border-radius: 4px;
+  }
+
+  .bets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bet {
+    flex: 1 1 92px; padding: 12px 8px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fbfcfd; cursor: pointer; text-align: center; transition: all 0.15s;
+  }
+  .bet:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+  .bet b { display: block; font-family: var(--mono); font-size: 17px; color: var(--ink); }
+  .bet i { font-style: normal; font-size: 10.5px; color: var(--ink-faint); }
+  .bet.picked { border-color: var(--accent); background: var(--accent-soft); }
+  .bet.right { border-color: var(--good); background: var(--good-soft); }
+  .bet.wrong { border-color: var(--bad); background: var(--bad-soft); }
+
+  #stageWrap {
+    position: relative; height: calc(100vh - 380px); min-height: 320px;
+    border-radius: 13px; border: 1px solid var(--line); overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 0%, #fff 0%, #e9edf2 60%, #dfe4ea 100%);
+  }
+  #duckCanvas { display: block; width: 100%; height: 100%; }
+  .hud { position: absolute; left: 13px; top: 13px; display: flex; gap: 7px; flex-wrap: wrap; }
+  .chip {
+    background: rgba(255,255,255,0.9); border: 1px solid var(--line); border-radius: 7px;
+    padding: 4px 8px; font-family: var(--mono); font-size: 11px; color: var(--ink-soft); backdrop-filter: blur(6px);
+  }
+  .chip b { color: var(--ink); }
+  .chip.bad b { color: var(--bad); }
+  .chip.good b { color: var(--good); }
+  .timeline { position: absolute; left: 13px; right: 13px; bottom: 13px; }
+  .timeline .track { height: 6px; border-radius: 4px; background: rgba(255,255,255,0.75); overflow: hidden; border: 1px solid var(--line); }
+  .timeline .fill { height: 100%; width: 0; background: var(--accent); transition: width 0.12s linear; }
+  .timeline .cap { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-faint); margin-top: 4px; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(246,247,249,0.86); backdrop-filter: blur(3px); transition: opacity 0.3s; }
+  .overlay.hide { opacity: 0; pointer-events: none; }
+  .loading-box { text-align: center; max-width: 320px; }
+  .spin { width: 22px; height: 22px; margin: 0 auto 12px; border: 2.5px solid #f0d3a9;
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-box .t { font-size: 13px; font-weight: 600; }
+  .loading-box .n { font-size: 11px; color: var(--ink-faint); margin-top: 5px; }
+  .bar2 { height: 4px; background: #eef1f5; border-radius: 3px; margin: 12px 0 8px; overflow: hidden; }
+  .bar2 i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+
+  .footbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; padding: 10px 22px;
+    background: rgba(255,255,255,0.94); border-top: 1px solid var(--line); backdrop-filter: blur(8px); }
+  .footbar .where { font-size: 12px; color: var(--ink-faint); }
+
+  .legend { display: flex; flex-direction: column; gap: 5px; margin: 10px 0 4px; }
+  .legend span { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+  .legend i { flex: none; width: 20px; height: 20px; display: grid; place-items: center;
+    font-style: normal; border-radius: 5px; font-size: 11px; font-family: var(--mono); }
+  .lg-agent { background: #f5d9b4; color: #a5650f; }
+  .lg-arrow { background: #eaf5f0; color: #1f7a60; font-size: 14px; }
+  .lg-num { background: #f4f6f8; color: #66717e; font-size: 9px; }
+  .lg-pit { background: #fbeceb; color: #b8412f; font-size: 13px; }
+  .lg-goal { background: #eaf5f0; color: #1f7a60; }
+  .lg-dot { background: #fbfcfd; border: 1px solid var(--line); color: #dde3ea; }
+  .legend.inline { flex-direction: row; flex-wrap: wrap; gap: 6px 14px; }
+  .replaybtns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .replaybtns button { font-size: 11px; padding: 5px 2px; font-family: var(--mono); }
+  .replaybtns button.on { background: var(--accent-soft); border-color: var(--accent-line); color: #8a5a10; font-weight: 600; }
+  .scoreboard { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 2px; }
+  .scoreboard th { font-size: 10px; font-weight: 500; color: var(--ink-faint); text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+  .scoreboard td { padding: 2px 4px; border-bottom: 1px solid var(--line-soft); font-family: var(--mono); color: var(--ink-soft); }
+  .scoreboard td.empty { color: var(--ink-faint); font-family: -apple-system, sans-serif; }
+  .scoreboard tr.best td { color: var(--good); font-weight: 600; }
+  .scoreboard td.who { font-family: -apple-system, sans-serif; }
+  .rules { margin: 8px 0 2px; padding: 7px 9px; border-radius: 8px; background: #f8fafc;
+    border: 1px solid var(--line); font-size: 11px; line-height: 1.6; color: var(--ink-soft); }
+  .rules b { color: var(--ink); }
+  .rules .plus { color: var(--good); font-family: var(--mono); }
+  .rules .minus { color: var(--bad); font-family: var(--mono); }
+  .legend.two { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; }
+  .legend.two span { font-size: 11px; line-height: 1.4; align-items: flex-start; }
+  .legend.two i { width: 15px; height: 15px; font-size: 9px; margin-top: 1px; }
+
+  .graduate { margin-top: 12px; padding: 13px 15px; border-radius: 12px;
+    background: var(--good-soft); border: 1px solid #cfe9df; }
+  .graduate h4 { margin: 0; font-size: 13.5px; color: var(--good); }
+  .graduate p { font-size: 12.5px; color: var(--ink-soft); }
+  .graduate code { font-family: var(--mono); font-size: 11px; background: #fff; border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
+
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .three .note { margin: 0; }
+
+  /* 课内读本：从 start-here.html 单源抽取，不复制一套教程 */
+  .mission-read { margin-left: auto; padding: 3px 9px; border-color: var(--accent-line);
+    color: #8a5a10; background: rgba(255,255,255,0.65); font-size: 11px; }
+  .mission-read + .state { margin-left: 0; }
+  .mission.ok .mission-read { border-color: #b8ddcf; color: var(--good); }
+  .foot-center { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .foot-center button { padding: 5px 10px; font-size: 11.5px; }
+  .reader-backdrop { position: fixed; inset: 0; z-index: 1100; background: rgba(24,34,45,0.28); backdrop-filter: blur(2px); }
+  .reader { position: fixed; z-index: 1101; top: 0; right: 0; bottom: 0; width: min(650px, 100vw);
+    display: flex; flex-direction: column; background: #fbfbfc; border-left: 1px solid var(--line);
+    box-shadow: -18px 0 55px rgba(24,34,45,0.16); }
+  .reader-backdrop[hidden], .reader[hidden] { display: none; }
+  .reader-head { flex: none; display: flex; align-items: flex-start; gap: 14px; padding: 20px 22px 14px;
+    background: #fff; border-bottom: 1px solid var(--line); }
+  .reader-heading { flex: 1; min-width: 0; }
+  .reader-kicker { color: var(--accent); font-size: 10.5px; letter-spacing: 1px; }
+  .reader-head h2 { margin: 3px 0 4px; font-size: 20px; line-height: 1.4; }
+  .reader-head p { margin: 0; font-size: 11.5px; color: var(--ink-faint); }
+  .reader-close { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 19px; line-height: 1; }
+  .reader-tabs { flex: none; display: flex; gap: 6px; padding: 10px 22px; overflow-x: auto;
+    background: #fff; border-bottom: 1px solid var(--line); }
+  .reader-tab { flex: none; padding: 5px 10px; border-radius: 999px; color: var(--ink-soft); font-size: 11.5px; }
+  .reader-tab.on { color: #8a5a10; border-color: var(--accent-line); background: var(--accent-soft); }
+  .reader-source { flex: none; padding: 8px 22px; font-size: 11.5px; background: var(--accent-soft); }
+  .reader-source a { color: #8a5a10; text-decoration: none; }
+  .reader-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 28px 70px; line-height: 1.85; }
+  .reader-body h2 { margin: 30px 0 12px; padding: 0; border: 0; font-size: 23px; line-height: 1.45; }
+  .reader-body h2 .num { display: block; margin-bottom: 4px; color: var(--accent); font-family: var(--mono);
+    font-size: 11px; letter-spacing: 1px; }
+  .reader-body h3 { margin: 28px 0 8px; font-size: 16px; }
+  .reader-body h5 { margin: 0 0 5px; font-size: 13px; }
+  .reader-body p { margin: 0 0 15px; font-size: 14px; }
+  .reader-body .lead { padding: 12px 15px; border-left: 3px solid var(--accent-line); border-radius: 0 8px 8px 0;
+    background: var(--accent-soft); }
+  .reader-body .note { margin: 0 0 18px; border: 0; border-left: 2px solid var(--line); border-radius: 0;
+    background: none; padding: 0 0 0 12px; }
+  .reader-body code { padding: 1px 4px; border-radius: 4px; background: #f1f3f6; font-family: var(--mono); font-size: 12px; }
+  .reader-body pre { overflow-x: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; background: #f8fafc; }
+  .reader-body pre code { padding: 0; background: none; line-height: 1.7; }
+  .reader-body table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 20px; font-size: 12.5px; }
+  .reader-body th, .reader-body td { padding: 8px 9px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+  .reader-body th { color: var(--ink-faint); font-size: 11px; font-weight: 500; }
+  .reader-body td.k { color: var(--accent); font-family: var(--mono); white-space: nowrap; }
+  .reader-body .check { margin: 20px 0; padding: 14px 15px; border: 1px dashed var(--line); border-radius: 10px; background: #fff; }
+  .reader-body .check .q { margin-bottom: 9px; font-size: 13px; }
+  .reader-body .check .q::before { content: "检查点"; display: block; color: var(--accent); font-size: 10px; letter-spacing: 1px; }
+  .reader-body .check button { padding: 4px 10px; color: var(--accent); border-color: var(--accent-line); font-size: 11.5px; }
+  .reader-body .check .a { display: none; margin-top: 10px; color: var(--ink-soft); font-size: 13px; }
+  .reader-body .check.open .a { display: block; }
+  .reader-body .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .reader-body .box { padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+  .reader-body .box p { margin: 0; font-size: 12.5px; }
+  .reader-body .end-note { padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; font-size: 13px; }
+  .reader-loading { padding: 50px 0; text-align: center; color: var(--ink-faint); font-size: 13px; }
+  .reader-quiz-link { margin: 18px 0; padding: 16px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-soft); }
+  .reader-quiz-link a { color: #8a5a10; font-weight: 650; }
+
+  /* 第七关：一次只讲一个动作 */
+  .lesson-flow { display: grid; gap: 14px; min-width: 0; }
+  .lesson-step { min-width: 0; scroll-margin-top: 16px; }
+  .lesson-step.locked { display: none; }
+  .lesson-step.current { border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(217,131,36,0.08); }
+  .lesson-step.done { border-color: #cfe9df; }
+  .lesson-heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .lesson-number { flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-weight: 700; }
+  .lesson-step.done .lesson-number { background: var(--good-soft); color: var(--good); }
+  .lesson-heading h2 { margin: 0 0 3px; font-size: 17px; line-height: 1.35; }
+  .lesson-heading p { margin: 0; font-size: 12.5px; }
+  .lesson-state { flex: none; margin-left: auto; padding: 4px 8px; border-radius: 999px;
+    background: #f4f6f8; color: var(--ink-faint); font-size: 11px; white-space: nowrap; }
+  .lesson-state.ok { background: var(--good-soft); color: var(--good); }
+  .plain-words { padding: 9px 11px; border-left: 3px solid var(--accent-line); border-radius: 0 8px 8px 0;
+    background: var(--accent-soft); font-size: 13px; line-height: 1.7; color: #6f4b17; }
+  .mini-neuron { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+    margin: 12px 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: #fbfcfd; }
+  .mini-neuron .bubble { min-width: 76px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px;
+    background: #fff; text-align: center; font-family: var(--mono); font-size: 12px; }
+  .mini-neuron .bubble small { display: block; margin-bottom: 2px; color: var(--ink-faint); font-family: -apple-system, sans-serif; font-size: 10px; }
+  .mini-neuron .arrow { color: var(--accent); font-size: 18px; }
+  .mini-neuron .sum { border-color: var(--accent-line); background: var(--accent-soft); color: #7a4f11; }
+  .calc-list { display: grid; gap: 9px; }
+  .calc-row { display: grid; grid-template-columns: minmax(175px, 1fr) minmax(105px, 0.65fr) minmax(190px, 1.2fr);
+    gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .calc-row.ok { border-color: #b8ddcf; background: var(--good-soft); }
+  .calc-row.bad { border-color: #f3d3cd; background: var(--bad-soft); }
+  .calc-expression { font-family: var(--mono); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+  .calc-expression small { display: block; color: var(--ink-faint); font-family: -apple-system, sans-serif; font-size: 11px; }
+  .answer-input { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--ink); font: 14px var(--mono); }
+  .answer-input:focus { outline: 2px solid rgba(217,131,36,0.22); border-color: var(--accent); }
+  .answer-input[aria-invalid="true"] { border-color: var(--bad); }
+  .answer-input[aria-invalid="false"] { border-color: var(--good); }
+  .answer-choices { display: flex; gap: 5px; flex-wrap: wrap; }
+  .answer-choices button { padding: 5px 9px; font-family: var(--mono); font-size: 11.5px; }
+  .answer-choices button.picked { border-color: var(--accent); background: var(--accent-soft); }
+  .answer-feedback { grid-column: 1 / -1; min-height: 17px; color: var(--ink-faint); font-size: 11.5px; line-height: 1.45; }
+  .calc-row.ok .answer-feedback { color: var(--good); }
+  .calc-row.bad .answer-feedback { color: var(--bad); }
+  .tanh-lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr); gap: 14px; align-items: center; }
+  .tanh-readout { display: grid; grid-template-columns: 1fr auto 1fr; gap: 9px; align-items: center; margin: 10px 0; }
+  .tanh-number { padding: 10px 6px; border: 1px solid var(--line); border-radius: 9px; text-align: center;
+    background: #fbfcfd; font: 20px var(--mono); overflow-wrap: anywhere; }
+  .tanh-number small { display: block; margin-bottom: 3px; color: var(--ink-faint); font: 10px -apple-system, sans-serif; }
+  .tanh-number.out { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+  .tanh-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .tanh-presets button { padding: 7px 4px; font-family: var(--mono); }
+  .tanh-presets button.seen { border-color: #b8ddcf; background: var(--good-soft); color: var(--good); }
+  #tanhCurve { display: block; width: 100%; height: auto; min-height: 170px; }
+  .matrix-recipes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .matrix-recipe { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfd;
+    font-family: var(--mono); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+  .matrix-recipe b { color: var(--accent); }
+  .network-scroll { max-width: 100%; overflow-x: auto; margin: 10px 0 4px; }
+  #networkMap { display: block; width: 100%; min-width: 520px; height: auto; }
+  .matrix-answer { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 10px; }
+  .matrix-answer .answer-input { width: 100px; flex: none; }
+  details.net-details { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfd; }
+  details.net-details summary { padding: 10px 12px; cursor: pointer; color: var(--ink-soft); font-size: 12.5px; font-weight: 600; }
+  details.net-details .details-body { padding: 0 12px 12px; }
+  .weight-scroller { max-width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .weight-scroller .heatrow { min-width: 420px; padding: 9px; }
+  .weight-scroller .heatrow.weights { grid-template-columns: repeat(36, 14px); min-width: 640px; }
+  .real-demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .real-demo .card { min-width: 0; }
+  .real-demo .obslist { grid-template-columns: 1fr; }
+  .real-demo .obsrow { grid-template-columns: 54px minmax(70px, 1fr) 42px minmax(45px, 0.8fr); font-size: 11px; padding: 3px 0; }
+  .real-demo .obsrow .g { font-size: 10px; }
+  .demo-output { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 0.9fr); gap: 8px; align-items: start; }
+  .demo-status { margin: 9px 0; color: var(--ink-faint); font-size: 12px; line-height: 1.55; }
+  .demo-status.ok { color: var(--good); }
+  .demo-status.bad { color: var(--bad); }
+
+  @media (max-width: 900px) {
+    .split { grid-template-columns: 1fr; }
+    .three { grid-template-columns: 1fr; }
+    .station { padding: 14px 14px 80px; }
+    #stageWrap { height: calc(100vh - 300px); }
+    .reader-body { padding: 6px 20px 60px; }
+    .reader-body .cols2 { grid-template-columns: 1fr; }
+    .tanh-lab, .real-demo { grid-template-columns: 1fr; }
+    .real-demo .obslist { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 600px) {
+    .bar { flex-wrap: wrap; gap: 8px 12px; padding: 9px 12px; }
+    .bar .name span { display: none; }
+    .steps { order: 3; width: 100%; justify-content: center; }
+    .calc-row { grid-template-columns: 1fr; gap: 7px; }
+    .answer-feedback { grid-column: 1; }
+    .lesson-heading { flex-wrap: wrap; }
+    .lesson-state { margin-left: 40px; margin-top: -5px; }
+    .tanh-lab { grid-template-columns: 1fr; }
+    .matrix-recipes { grid-template-columns: 1fr; }
+    .demo-output { grid-template-columns: 1fr; }
+    .real-demo .obslist { grid-template-columns: 1fr; }
+    #duckNet { height: 180px !important; }
+    .footbar { padding: 9px 12px; gap: 7px; }
+    .foot-center { gap: 6px; }
+    .footbar .where { font-size: 10.5px; }
+    .foot-center button { padding: 5px 7px; }
+    .reader-head, .reader-tabs { padding-left: 16px; padding-right: 16px; }
+    .reader-source { padding-left: 16px; }
+    .mission-read { order: 5; margin-left: 0; }
+    .mission-read + .state { margin-left: auto; }
+  }
+</style>
+</head>
+<body data-site-root="../" data-site-page="course">
+
+<div class="bar">
+  <div class="name">八关互动课程<span>从格子试错到真实策略</span></div>
+  <div class="score">通关 <b id="scoreNum">0</b> / 8</div>
+  <div class="steps" id="dots"></div>
+</div>
+
+<main>
+
+  <!-- ═════ 1 结构 ═════ -->
+  <section class="station on" id="st1">
+    <div class="inner">
+      <div class="mission" id="m1">
+        <span class="tag">任务</span>
+        把它转着看一遍，点开 6 个关节，再把模型拆开看看里面
+        <span class="state" id="m1state">0 / 6</span>
+      </div>
+      <h1>第一关 · 这台鸭子是什么</h1>
+      <p class="sub">先看机械装配，再接着拆电路。官方产品为 15 个电机；本教学模型有 14 路关节动作，鸭嘴单独控制。<b>拖动可以转着看。</b></p>
+
+      <div class="split">
+        <div class="card">
+          <canvas id="duck3d"></canvas>
+          <div class="slider-row" style="margin-top:8px;">
+            <label for="explode">拆开看</label>
+            <input id="explode" type="range" min="0" max="100" step="1" value="0">
+            <output id="explodev">0%</output>
+          </div>
+          <div class="note" id="partNote">
+            拖动旋转 · 滚轮缩放 · <b>点模型上任意一块</b>看它是哪个零件。拆开滑块拉回 0 就合回去。
+          </div>
+          <div class="hardware-bridge">
+            <div class="hardware-bridge-head"><b>机械装配 ↔ 电子拆解</b><a href="../hardware.html#system">全部 13 讲 →</a></div>
+            <p>点小零件，或从这里高亮一类部件，再接着看板卡、传感器和数据链。</p>
+            <div class="hardware-part-buttons" id="hardwarePartButtons" role="group" aria-label="选择电子部件"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>点一个关节，它当场动给你看</h4>
+          <p class="hint">这些就是它全部的 14 个关节里最能说明问题的 6 个。</p>
+          <div class="jointbtns" id="jointbtns"></div>
+          <div class="note" id="jointNote">还没选。点上面任意一个关节。</div>
+
+          <h4 style="margin-top:12px;">它的家底</h4>
+          <div class="specgrid">
+            <div class="spec"><b>0.74 kg</b><i>整机重量</i></div>
+            <div class="spec"><b>15 / 14</b><i>官方电机 / 策略动作</i></div>
+            <div class="spec"><b>12 cm</b><i>站着时髋的高度</i></div>
+            <div class="spec"><b>50 次/秒</b><i>每秒算 50 次怎么站</i></div>
+            <div class="spec"><b>0.96 N·m</b><i>每个舵机最大力矩</i></div>
+            <div class="spec"><b>38 块</b><i>3D 打印零件</i></div>
+          </div>
+
+          <div class="note warn" style="margin-top:10px;">
+            <b>关键：它头重脚轻。</b>头部组件 0.19 kg，躯干 0.20 kg，两条腿各 0.10 kg。
+            重量几乎都在上半身，所以脚一歪就倒 —— 这就是它必须每秒算 50 次、每次都微微调整关节的原因。
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 2 赛跑 ═════ -->
+  <section class="station" id="st2">
+    <div class="inner">
+      <div class="mission" id="m2">
+        <span class="tag">任务</span>
+        你先手动把鸭子送进终点，再让它自己学 50 回合走一遍，看谁步数少
+        <span class="state" id="m2state">未开始</span>
+      </div>
+      <h1>第二关 · 和它比一场</h1>
+      <p class="sub">它能学的只有一张 25×4 的表。你先走，再让它学。</p>
+
+      <div class="split">
+        <div class="card">
+          <h4>格子里的鸭子</h4>
+          <p class="hint" style="margin-bottom:6px;">用下面的箭头键走。<b>走一格 = 一步</b>。撞墙不动，掉坑重来，走到小旗就赢。</p>
+          <svg id="grid" viewBox="0 0 340 340" role="img" aria-label="5x5 格子世界"></svg>
+
+          <div class="legend two">
+            <span><i class="lg-agent">鸭</i>鸭子现在站的地方</span>
+            <span><i class="lg-arrow">↓</i>它最想走的方向</span>
+            <span><i class="lg-num">3.0</i>走这边大概能拿多少分</span>
+            <span><i class="lg-pit">×</i>坑，掉进去扣 10 分</span>
+            <span><i class="lg-goal">旗</i>终点，走到就赢，加 10 分</span>
+            <span><i class="lg-dot">·</i>还没去过，什么都不知道</span>
+            <span><i class="lg-num" style="background:#e8f0f7;color:#4a7ba6;">•</i>这一格被你走过、被改过</span>
+            <span><i class="lg-num" style="background:#f4f6f8;color:#b8c0ca;">0.02</i>数很小、箭头浅 = 只走过一两次，还不可信</span>
+          </div>
+
+          <div class="rules">
+            <b>计分：</b>终点 <span class="plus">+10</span> · 坑 <span class="minus">−10</span> ·
+            撞墙 <span class="minus">−1</span> · 每步 <span class="minus">−0.1</span>。走得越短，分越高。
+            <span style="color:var(--ink-faint)">（一步 = 走一格）</span>
+          </div>
+
+          <div class="playrow">
+            <div class="dpad">
+              <button class="up" data-dir="0">↑</button>
+              <button class="left" data-dir="2">←</button>
+              <button class="down" data-dir="1">↓</button>
+              <button class="right" data-dir="3">→</button>
+            </div>
+            <div class="race">
+              <div class="racer" id="racerYou"><i>你走了几步</i><b>—</b><em>0.0 分</em></div>
+              <div class="racer" id="racerAI"><i>它走了几步</i><b>—</b><em>0.0 分</em></div>
+            </div>
+          </div>
+
+          <div class="btnrow" style="margin-top:8px;">
+            <button class="primary" id="btnTrain">让它学 50 回合</button>
+            <button id="btnRunAI" disabled>让它自己走</button>
+            <button id="btnAgain">我再走一遍</button>
+            <button id="btnRestart">全部重来</button>
+            <a class="lesson-link" href="./stepper.html">进阶：逐行看 Q 表怎么更新 →</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>它心里那张「打分表」</h4>
+          <p class="hint">
+            鸭子每站在一格，就会给<b>上下左右四个方向各打一个分</b>。哪个分高，它下次就更想往那边走。
+            这张表一共 25 格 × 4 个方向 = 100 个分数，一开始全是 0。
+          </p>
+          <p class="hint" style="color:var(--ink);">
+            <b>数字是学出来的，不是走出来的。</b>每走完一趟就把经验写进表里 —— 你走一趟也写，
+            只是<b>一趟只改一点点</b>；它练 50 回合，所以改得多。改过的格子右上角有<b style="color:#7aa7cc;">小蓝点</b>。
+            <br>留意一个规律：<b>越靠近起点，分数越小</b>。好处是一格一格往回传的，每传一格还要打个折（打 95 折），
+            所以远处的好处传回来时会变小。这就是为什么一开始它只在终点附近会走。
+          </p>
+          <p class="hint" id="qcaption" style="color:var(--ink);">它现在站在起点，四个方向都还没试过，所以四个数都是 0。</p>
+          <div class="qmini" id="qmini"></div>
+          <p class="hint" style="margin-top:12px;">刚才发生了什么</p>
+          <div class="log" id="log"><div class="empty">等你先走几步，或者让它学一轮。</div></div>
+
+          <div id="replayBox" style="display:none;">
+            <p class="hint" style="margin-top:12px;">看它怎么学会的（点开看，慢放一遍）</p>
+            <div class="replaybtns" id="replayBtns"></div>
+            <canvas id="spark" style="display:block;width:100%;height:52px;"></canvas>
+            <div class="legend inline" style="margin-top:4px;">
+              <span><i class="lg-num" style="background:#fdf4e8;color:#d98324;">橙</i>瞎走的步（探索）</span>
+              <span><i class="lg-num" style="background:#eaf5f0;color:#1f7a60;">绿</i>查表走的步（利用）</span>
+            </div>
+          </div>
+          <p class="hint" style="margin-top:10px;">成绩单（每走完一趟记一笔，可以反复练）</p>
+          <table class="scoreboard">
+            <thead><tr><th>第几趟</th><th>谁</th><th>步数</th><th>分数</th><th>练过</th></tr></thead>
+            <tbody id="board"><tr><td colspan="5" class="empty">还没有记录</td></tr></tbody>
+          </table>
+          <div class="note" id="raceNote" style="margin-top:8px;">
+            它一开始什么都不知道：走错扣分，走对加分，四个方向的分就是这样被一点点改出来的。
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 3 撑爆 ═════ -->
+  <section class="station" id="st3">
+    <div class="inner">
+      <div class="mission" id="m3">
+        <span class="tag">任务</span>
+        先给鸭子摆个姿势，再把这张表撑到比宇宙原子还多（10⁸⁰ 以上）
+        <span class="state" id="m3state">—</span>
+      </div>
+      <h1>第三关 · 把表格撑爆</h1>
+      <p class="sub">鸭子的每个姿势，在表格里都要占一行。</p>
+
+      <div class="split">
+        <div class="card">
+          <h4>先给鸭子摆个姿势</h4>
+          <p class="hint">拖两个滑块，看它的腿怎么弯。<b>每换一个角度，就是表格里新的一行。</b></p>
+          <canvas id="duck2" class="duckstage tall"></canvas>
+          <div class="slider-row" style="margin-top:10px;">
+            <label for="hip2">髋关节</label>
+            <input id="hip2" type="range" min="0" max="110" step="1" value="28">
+            <output id="hipv">28°</output>
+          </div>
+          <div class="slider-row">
+            <label for="knee2">膝关节</label>
+            <input id="knee2" type="range" min="0" max="140" step="1" value="18">
+            <output id="kneev">18°</output>
+          </div>
+          <div class="note" id="poseNote">
+            现在这个姿势是第 <b>1</b> 行（一共 100 行：两个关节各切 10 档）。
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>那真鸭子要多少行</h4>
+          <p class="hint">
+            真鸭子不止 2 个关节，它同时有 <b>36 个数字</b>（每个关节的角度、转得多快、身体歪多少…）。
+            每个数字只切 10 档来记，行数就是这个数：
+          </p>
+          <div class="slider-row">
+            <label for="dim">身上有几个数字</label>
+            <input id="dim" type="range" min="2" max="120" step="1" value="36">
+            <output id="dimv">36</output>
+          </div>
+          <div class="big" id="rows">10<sup style="font-size:0.62em;vertical-align:super;">36</sup></div>
+          <p class="hint" id="rowsRead" style="margin:4px 0 0;"></p>
+          <p class="hint" id="rowsNote" style="margin:6px 0 0;"></p>
+          <div class="note good" id="boom" style="display:none;">
+            <b>撑爆了。</b>10⁸⁰ 是宇宙里所有原子的数量级。这张表没有任何机器存得下。
+          </div>
+          <div class="note" style="margin-top:12px;">
+            所以鸭子改用<b>一个算式</b>：给它 36 个数，它算出 14 个关节的角度。
+            查表只能查你切过的角度；算式对<b>任何</b>角度都能给答案 —— 真鸭子身上永远有没切过的角度。
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 4 漏洞 ═════ -->
+  <section class="station" id="st4">
+    <div class="inner">
+      <div class="mission" id="m4">
+        <span class="tag">任务</span>
+        调这三个权重，让它学出三种坏行为（找到就记一枚，可以反复试）
+        <span class="state" id="m4state">0 / 3</span>
+      </div>
+      <h1>第四关 · 找出三个漏洞</h1>
+      <p class="sub">它不会做「对」的事，只会做「分高」的事。你把奖励写歪，它就学歪。</p>
+
+      <div class="split">
+        <div class="card">
+          <h4>三个权重</h4>
+          <p class="hint">每 0.02 秒给它算一次分。下面三项各占多少，你来定。</p>
+          <div class="slider-row">
+            <label for="wAlive">活着就给分</label>
+            <input id="wAlive" type="range" min="0" max="2" step="0.05" value="1">
+            <output id="vAlive">1.00</output>
+          </div>
+          <div class="slider-row">
+            <label for="wUp">站得直再给分</label>
+            <input id="wUp" type="range" min="0" max="1.5" step="0.05" value="0.5">
+            <output id="vUp">0.50</output>
+          </div>
+          <div class="slider-row">
+            <label for="wAct">乱动就扣分</label>
+            <input id="wAct" type="range" min="0" max="0.2" step="0.005" value="0.02">
+            <output id="vAct">0.020</output>
+          </div>
+          <div class="formula" id="rewardFormula"></div>
+        </div>
+
+        <div class="card">
+          <h4>它会学成什么样</h4>
+          <p class="hint">按你调的分数，它最后会练成这种样子（示意图，真实训练出来的行为就是这样）。</p>
+          <canvas id="duck3" class="duckstage"></canvas>
+          <div class="note" id="behaviorNote" style="margin-top:8px;">正在按「正常站立」训练。</div>
+          <div class="big" id="rewardVal">1.49</div>
+          <div class="badges" id="badges">
+            <span class="badge" data-b="lie">躺平</span>
+            <span class="badge" data-b="shake">抽搐</span>
+            <span class="badge" data-b="lock">锁死</span>
+            <button id="btnResetW" class="mini">恢复原配比</button>
+          </div>
+          <div class="note" id="prediction"></div>
+        </div>
+      </div>
+
+      <div class="note warn" style="margin-top:14px;">
+        <b>真实事故，就发生在你这台鸭子上。</b>第一版训练时，我读错了「直立度」的索引，算出来永远是 1.0。
+        结果策略学会了<b>拿脑袋撑在地上</b>——只要躯干高度不跌破 6cm，分数照拿。
+        训练曲线一路满分，鸭子其实是趴着的。改对那一行、重训之后，它才真的站着。
+        你改这三个滑块，就是在亲手复现同一类事故。
+      </div>
+
+      <div class="three">
+        <div class="note"><b>躺平</b>把「活着」调到 0，它发现躺着也有分、还省力气，于是学会瘫着不动。你给它 8 倍刚度才能站，它偏不。</div>
+        <div class="note"><b>抽搐</b>把「乱动扣分」调到 0，它发现抖着也能活，还能多拿站直分，于是学会高频抖动。动作幅度不再有成本。</div>
+        <div class="note"><b>锁死</b>把「站得直」调得很高，它宁可僵硬地锁住关节也不敢迈步。安全、稳，但一动就倒。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 5 拐点 ═════ -->
+  <section class="station" id="st5">
+    <div class="inner">
+      <div class="mission" id="m5">
+        <span class="tag">任务</span>
+        把竖线拖到「鸭子开始站得住」的那个回合，误差 300 回合以内算中
+        <span class="state" id="m5state">未提交</span>
+      </div>
+      <h1>第五关 · 找到拐点</h1>
+      <p class="sub">这条曲线是真跑出来的：2939 个回合，练了 3 分钟。拖动竖线，看它当时的样子。</p>
+
+      <div class="card">
+        <canvas id="chart4" style="display:block;width:100%;height:224px;"></canvas>
+        <div class="legend inline" style="margin-top:8px;">
+          <span><i class="lg-num" style="background:#f1efea;color:#5f5e5a;">横</i>练到第几回合</span>
+          <span><i class="lg-num" style="background:#f1efea;color:#5f5e5a;">纵</i>这一回合撑了几步</span>
+          <span><i class="lg-num" style="background:#f4f6f8;color:#9aa4b0;">灰</i>每次的成绩</span>
+          <span><i class="lg-num" style="background:#fdf4e8;color:#d98324;">橙</i>平均成绩</span>
+          <span><i class="lg-num" style="background:#fbeceb;color:#d98324;">│</i>你拖的这条竖线</span>
+        </div>
+
+        <div style="display:grid; grid-template-columns:238px minmax(0,1fr); gap:14px; margin-top:10px; align-items:center;">
+          <canvas id="duck4" class="duckstage" style="height:140px;"></canvas>
+          <div>
+            <div class="kpis">
+              <div class="kpi"><i>第几回合</i><b id="k4ep">—</b></div>
+              <div class="kpi"><i>这一回合</i><b id="k4len">—</b></div>
+              <div class="kpi"><i>30 回合平均</i><b id="k4ma">—</b></div>
+            </div>
+            <div class="note" id="r4note">
+              一步 = 0.02 秒，500 步 = 10 秒。鸭子会不会倒，就看这个回合它撑了几步。
+            </div>
+          </div>
+        </div>
+
+        <div class="btnrow" style="margin-top:10px;">
+          <button class="primary" id="btnCheck4">就这里</button>
+          <button id="btnPlay4">播放训练</button>
+          <a class="lesson-link" href="./player.html">进阶：看 CartPole 训练前后差异 →</a>
+          <span style="font-size:11.5px;color:var(--ink-faint);">也可以直接点曲线上任意位置</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 6 押注 ═════ -->
+  <section class="station" id="st6">
+    <div class="inner">
+      <div class="mission" id="m6">
+        <span class="tag">任务</span>
+        押一注：把策略关掉、只给固定角度，它能撑多久？押完揭晓
+        <span class="state" id="m6state">未押注</span>
+      </div>
+      <h1>第六关 · 押一注</h1>
+      <p class="sub">同样一台机器、同样一套物理，唯一差别是「要不要每 0.02 秒自己调一次关节」。<br>
+        这里说的「步」= 0.02 秒，500 步 = 10 秒。</p>
+
+      <div class="bets" id="bets">
+        <div class="bet" data-v="40"><b>40 步</b><i>不到 1 秒</i></div>
+        <div class="bet" data-v="250"><b>250 步</b><i>5 秒左右</i></div>
+        <div class="bet" data-v="500"><b>500 步</b><i>满分 10 秒</i></div>
+      </div>
+
+      <div class="card" style="margin-top:14px;">
+        <canvas id="trace"></canvas>
+        <div class="kpis" style="margin-top:10px;">
+          <div class="kpi"><i>坚持步数</i><b id="kSteps">—</b></div>
+          <div class="kpi"><i>是否摔倒</i><b id="kFall">—</b></div>
+          <div class="kpi"><i>高度波动</i><b id="kSwing">—</b></div>
+          <div class="kpi"><i>换算成时间</i><b id="kSec">—</b></div>
+        </div>
+        <div class="legend inline" style="margin-top:8px;">
+          <span><i class="lg-num" style="background:#f1efea;color:#5f5e5a;">横</i>第几步（1 步 = 0.02 秒）</span>
+          <span><i class="lg-num" style="background:#f1efea;color:#5f5e5a;">纵</i>身体离地多高（厘米）</span>
+          <span><i class="lg-num" style="background:#fbeeec;color:#b8412f;">红</i>关掉策略</span>
+          <span><i class="lg-num" style="background:#eaf5f0;color:#1f7a60;">绿</i>打开策略</span>
+        </div>
+        <div class="btnrow" style="margin-top:10px;">
+          <button id="btnDet">看「关掉策略」的结果</button>
+          <button id="btnSample">看「打开策略」的结果</button>
+        </div>
+        <div class="duckrow">
+          <div><canvas id="duck5a" class="duckstage short"></canvas>
+            <div class="duckcap">关掉策略：<b id="cap5a">—</b></div></div>
+          <div><canvas id="duck5b" class="duckstage short"></canvas>
+            <div class="duckcap">打开策略：<b id="cap5b">—</b></div></div>
+        </div>
+        <div class="note" id="traceNote">先押一注，再点按钮揭晓。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 7 拆开看 ═════ -->
+  <section class="station" id="st7">
+    <div class="inner">
+      <div class="mission" id="m7">
+        <span class="tag">任务</span>
+        不用先懂数学：按顺序做完「算一笔 → 压一下 → 排成网络 → 跑真策略」四步
+        <span class="state" id="m7state">第 1 / 4 步 · 0 完成</span>
+      </div>
+      <h1>第七关 · 亲手算一遍神经网络</h1>
+      <p class="sub">先只算 2 个数。你会看到：所谓神经网络，不过是把同一笔小计算重复很多遍。</p>
+
+      <div class="lesson-flow">
+        <section class="card lesson-step current" id="lessonStep1">
+          <div class="lesson-heading">
+            <span class="lesson-number">1</span>
+            <div><h2>先算一笔：乘一乘，再加起来</h2><p>一个神经元只做这件事。先不用管“权重”“偏置”这些名字。</p></div>
+            <span class="lesson-state" id="lessonState1">待完成</span>
+          </div>
+          <div class="plain-words">把 <strong>x 想成输入</strong>（传感器读到的数），<strong>w 想成重要程度</strong>，<strong>b 是最后额外加的数</strong>。请完成下面 3 个空：可以点答案，也可以直接输入。</div>
+          <div class="mini-neuron" aria-label="两个输入经过一个神经元">
+            <span class="bubble"><small>输入 1</small>x₁ = 2</span>
+            <span class="bubble"><small>输入 2</small>x₂ = 1</span>
+            <span class="arrow">→</span>
+            <span class="bubble sum"><small>这一笔叫加权求和</small>x₁×w₁ + x₂×w₂ + b</span>
+          </div>
+          <div class="calc-list">
+            <div class="calc-row" id="calcRow1">
+              <div class="calc-expression"><small>第 1 小步：输入 1 × 重要程度 1</small>2 × 0.5 = ?</div>
+              <input class="answer-input" id="calcAnswer1" type="number" inputmode="decimal" step="any" aria-label="2 乘 0.5 的答案" placeholder="填答案">
+              <div class="answer-choices" aria-label="第一题备选答案"><button data-calc="1" data-value="0.5">0.5</button><button data-calc="1" data-value="1">1</button><button data-calc="1" data-value="2">2</button></div>
+              <div class="answer-feedback" id="calcFeedback1" aria-live="polite">先只算乘法：2 的一半是多少？</div>
+            </div>
+            <div class="calc-row" id="calcRow2">
+              <div class="calc-expression"><small>第 2 小步：输入 2 × 重要程度 2</small>1 × (−1) = ?</div>
+              <input class="answer-input" id="calcAnswer2" type="number" inputmode="decimal" step="any" aria-label="1 乘负 1 的答案" placeholder="填答案">
+              <div class="answer-choices" aria-label="第二题备选答案"><button data-calc="2" data-value="-1">−1</button><button data-calc="2" data-value="0">0</button><button data-calc="2" data-value="1">1</button></div>
+              <div class="answer-feedback" id="calcFeedback2" aria-live="polite">任何数乘 1 都不变，负号也保留。</div>
+            </div>
+            <div class="calc-row" id="calcRow3">
+              <div class="calc-expression"><small>第 3 小步：前两笔 + 额外加的 b（b = 0.5）</small>1 + (−1) + 0.5 = ?</div>
+              <input class="answer-input" id="calcAnswer3" type="number" inputmode="decimal" step="any" aria-label="加权求和的最终答案" placeholder="填答案">
+              <div class="answer-choices" aria-label="第三题备选答案"><button data-calc="3" data-value="-0.5">−0.5</button><button data-calc="3" data-value="0.5">0.5</button><button data-calc="3" data-value="1.5">1.5</button></div>
+              <div class="answer-feedback" id="calcFeedback3" aria-live="polite">从左往右加：1 − 1 = 0，再加 0.5。</div>
+            </div>
+          </div>
+          <div class="note" id="sumNote">算完后你会得到 <strong>z = 0.5</strong>。这就是整个网络里反复发生的一笔计算。</div>
+          <div class="btnrow" style="margin-top:10px;"><button class="primary" id="toLesson2" disabled>算对了，下一步：认识 tanh →</button></div>
+        </section>
+
+        <section class="card lesson-step locked" id="lessonStep2">
+          <div class="lesson-heading">
+            <span class="lesson-number">2</span>
+            <div><h2>再压一下：tanh 是一个“软夹子”</h2><p>刚才的 z 可能很大，tanh 把它变成 −1 到 1 之间的 y。</p></div>
+            <span class="lesson-state" id="lessonState2">试一试 −4、0、4</span>
+          </div>
+          <div class="plain-words"><strong>为什么要压？</strong>每个神经元都把结果控制在同一范围，下一层才好接着算。它不是把大数硬剪掉，而是越接近 ±1，压得越平缓。</div>
+          <div class="tanh-lab">
+            <div>
+              <div class="tanh-readout">
+                <div class="tanh-number"><small>随便多大的 z</small><span id="tanhInputValue">0.5</span></div>
+                <span>→ tanh →</span>
+                <div class="tanh-number out"><small>一定在 −1～1 的 y</small><span id="tanhOutputValue">0.462</span></div>
+              </div>
+              <div class="slider-row">
+                <label for="tanhSlider">改变 z</label>
+                <input id="tanhSlider" type="range" min="-4" max="4" step="0.5" value="0.5">
+                <output id="tanhSliderV">0.5</output>
+              </div>
+              <p class="hint">依次点这三个数，看“负数、中间、很大的正数”分别变成什么：</p>
+              <div class="tanh-presets"><button data-tanh="-4">z = −4</button><button data-tanh="0">z = 0</button><button data-tanh="4">z = 4</button></div>
+              <div class="note" id="tanhNote">从 −4 开始：输入是 −4，输出却只会接近 −1，不会变成 −4。</div>
+            </div>
+            <svg id="tanhCurve" viewBox="0 0 360 230" role="img" aria-label="tanh 曲线：输入越大，输出越接近 1；输入越小，输出越接近负 1">
+              <path d="M45 25V195H340" fill="none" stroke="#c8d0d9" stroke-width="1.2"/>
+              <path d="M45 195H340M45 110H340M45 25H340" fill="none" stroke="#eef1f5"/>
+              <g fill="#8894a1" font-size="11" font-family="-apple-system, sans-serif"><text x="20" y="30">1</text><text x="20" y="114">0</text><text x="13" y="199">−1</text><text x="38" y="215">−4</text><text x="187" y="215">0</text><text x="328" y="215">4</text><text x="48" y="15">输出 y</text><text x="290" y="228">输入 z</text></g>
+              <path id="tanhPath" fill="none" stroke="#d98324" stroke-width="3"/>
+              <line id="tanhGuide" x1="45" x2="45" y1="25" y2="195" stroke="#f0d2a8" stroke-dasharray="3 3"/>
+              <circle id="tanhDot" cx="45" cy="110" r="6" fill="#fff" stroke="#d98324" stroke-width="3"/>
+            </svg>
+          </div>
+          <div class="btnrow" style="margin-top:10px;"><button class="primary" id="toLesson3" disabled>看懂了，下一步：排成网络 →</button></div>
+        </section>
+
+        <section class="card lesson-step locked" id="lessonStep3">
+          <div class="lesson-heading">
+            <span class="lesson-number">3</span>
+            <div><h2>把同样的小计算排起来，就是网络</h2><p>“矩阵”不是另一种魔法，只是把很多权重整齐排成一张表。</p></div>
+            <span class="lesson-state" id="lessonState3">还有 1 个小问题</span>
+          </div>
+          <div class="plain-words">同一个输入可以交给第二个神经元，<strong>换一排 w 和 b，就得到另一个结果</strong>。两个神经元并排，就是下面两笔你已经会算的题。</div>
+          <div class="matrix-recipes">
+            <div class="matrix-recipe"><b>神经元 A</b><br>z = 2×0.5 + 1×(−1) + 0.5 = 0.5<br>y = tanh(0.5) ≈ 0.462</div>
+            <div class="matrix-recipe"><b>神经元 B</b>（只换了 w 和 b）<br>z = 2×0.25 + 1×1 + 0 = 1.5<br>y = tanh(1.5) ≈ 0.905</div>
+          </div>
+          <p>把 36 个输入、64 个神经元按同样方法排起来，再把结果交给下一层，就得到真鸭子的 <strong>36 → 64 → 64 → 14</strong>。两层橙色圆仍是一笔“乘、加、tanh”；最后绿色圆把上一层结果乘加后交给 14 个关节。为了避免线条糊成一团，<strong>只画几条代表连接</strong>。</p>
+          <div class="network-scroll">
+            <svg id="networkMap" viewBox="0 0 760 260" role="img" aria-label="真实策略网络：36 个输入，两层各 64 个神经元，最后 14 个动作，只展示代表连接">
+              <g stroke="#d9e0e7" stroke-width="1.5" fill="none"><path d="M100 70L285 70M100 70L285 130M100 130L285 70M100 190L285 190M285 70L485 130M285 130L485 70M485 70L660 70M485 130L660 130M485 190L660 190"/></g>
+              <g fill="#fff" stroke="#d98324" stroke-width="2"><circle cx="80" cy="70" r="17"/><circle cx="80" cy="130" r="17"/><circle cx="80" cy="190" r="17"/></g>
+              <g fill="#fdf4e8" stroke="#d98324" stroke-width="2"><circle cx="305" cy="70" r="17"/><circle cx="305" cy="130" r="17"/><circle cx="305" cy="190" r="17"/><circle cx="505" cy="70" r="17"/><circle cx="505" cy="130" r="17"/><circle cx="505" cy="190" r="17"/></g>
+              <g fill="#eaf5f0" stroke="#1f7a60" stroke-width="2"><circle cx="680" cy="70" r="17"/><circle cx="680" cy="130" r="17"/><circle cx="680" cy="190" r="17"/></g>
+              <g fill="#8894a1" font-size="17" font-family="var(--mono)"><text x="72" y="105">⋮</text><text x="297" y="105">⋮</text><text x="297" y="165">⋮</text><text x="497" y="105">⋮</text><text x="497" y="165">⋮</text><text x="672" y="105">⋮</text><text x="672" y="165">⋮</text></g>
+              <g fill="#18222d" font-size="14" text-anchor="middle" font-family="-apple-system, sans-serif"><text x="80" y="240">36 个输入</text><text x="305" y="240">64 个神经元</text><text x="505" y="240">再算 64 个</text><text x="680" y="240">14 个关节动作</text></g>
+              <g fill="#8894a1" font-size="11" text-anchor="middle" font-family="-apple-system, sans-serif"><text x="80" y="30">此刻看到的数</text><text x="305" y="30">每个都重复同一笔计算</text><text x="505" y="30">继续组合上一层结果</text><text x="680" y="30">左膝、右膝、脚踝……</text></g>
+            </svg>
+          </div>
+          <div class="note"><strong>只数第一层：</strong>36 个输入中的每一个，都要连到 64 个神经元中的每一个。也就是 64 行、每行 36 个 w。</div>
+          <div class="matrix-answer">
+            <label for="matrixAnswer">所以第一层有多少个 w（权重）？ 64 × 36 =</label>
+            <input class="answer-input" id="matrixAnswer" type="number" inputmode="numeric" placeholder="填个数" aria-label="第一层权重数量">
+            <span class="answer-feedback" id="matrixFeedback" aria-live="polite">就是 64 个 36 相加。</span>
+          </div>
+          <div class="btnrow" style="margin-top:10px;"><button class="primary" id="toLesson4" disabled>答对了，最后跑真策略 →</button></div>
+          <details class="net-details" id="netDetails">
+            <summary>可选：展开真实热力图和权重（不看也能通关）</summary>
+            <div class="details-body">
+              <p class="hint">颜色只表示大小：橙色为正、蓝色为负，越深绝对值越大。第一层热力图是 64 个神经元的 tanh 输出；权重图每一行对应一个神经元的 36 个 w。</p>
+              <h4>第一层 64 个输出</h4>
+              <div class="weight-scroller"><div class="heatrow" id="heat1"></div></div>
+              <h4 style="margin-top:10px;">第 <span id="weightNeuron">0</span> 个神经元的 36 个真实权重</h4>
+              <div class="weight-scroller"><div class="heatrow weights" id="weightHeat"></div></div>
+              <p class="hint">点上面的任意一个输出格，可以切换查看它的权重。这里展示的是真实 duck_policy.json，不是示意图。</p>
+              <div class="note" id="mathNote">展开后正在读取真实权重……</div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card lesson-step locked" id="lessonStep4">
+          <div class="lesson-heading">
+            <span class="lesson-number">4</span>
+            <div><h2>最后：让真实的 36 → 64 → 64 → 14 跑一遍</h2><p>这次不手算了。改 3 个输入，观察真实文件算出的 14 个动作。</p></div>
+            <span class="lesson-state" id="lessonState4">还没运行</span>
+          </div>
+          <div class="plain-words"><strong>你刚才学会的就是它的全部基本动作。</strong>点“运行一次”后，浏览器读取真实 duck_policy.json，重复你算过的乘法和加法，最后让鸭子按输出摆姿势。</div>
+          <div class="real-demo" style="margin-top:12px;">
+            <div class="card">
+              <h4>你来改 3 个输入</h4>
+              <p class="hint">其余 33 个先保持站立初值，不让无关数字干扰你。</p>
+              <div class="slider-row"><label for="tiltX">躯干前倾</label><input id="tiltX" type="range" min="0" max="60" step="1" value="0"><output id="tiltXv">0°</output></div>
+              <div class="slider-row"><label for="kneeL">左膝角度</label><input id="kneeL" type="range" min="-90" max="90" step="1" value="0"><output id="kneeLv">0°</output></div>
+              <div class="slider-row"><label for="hgt">离地高度</label><input id="hgt" type="range" min="6" max="14" step="0.1" value="12"><output id="hgtv">12 cm</output></div>
+              <div class="btnrow"><button class="primary" id="btnRunNet">用真权重运行一次</button></div>
+              <div class="demo-status" id="netStatus" aria-live="polite">准备就绪后会在这里显示结果。</div>
+              <details class="net-details">
+                <summary>可选：查看当前 36 个输入</summary>
+                <div class="details-body"><div id="obsList" class="obslist"></div></div>
+              </details>
+            </div>
+            <div class="card">
+              <h4>它算出 14 个动作</h4>
+              <p class="hint">条形长短表示动作大小，正负表示不同方向。这里只是前向演示，不是物理仿真。</p>
+              <div class="demo-output"><div id="outList" class="outlist"></div><canvas id="duckNet" class="duckstage" style="height:206px;"></canvas></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ 8 实况 ═════ -->
+  <section class="station" id="st8">
+    <div class="inner">
+      <div class="mission" id="m8">
+        <span class="tag">任务</span>
+        这只鸭子现在用真策略站着。推它一下，撑满 10 秒就算通关
+        <span class="state" id="m8state">最长 0.0 / 10 秒</span>
+      </div>
+      <h1>第八关 · 让它自己站住</h1>
+      <p class="sub">下面这只鸭子不是动画：它的物理和「怎么调关节」都在你的浏览器里实时算。</p>
+
+      <div class="legend inline" style="margin-bottom:10px;">
+        <span><i class="lg-num" style="background:#f4f6f8;color:#66717e;">高</i>身体离地多高，掉到 6cm 以下就算摔了</span>
+        <span><i class="lg-num" style="background:#f4f6f8;color:#66717e;">态</i>现在站着还是倒了</span>
+        <span><i class="lg-num" style="background:#f4f6f8;color:#66717e;">时</i>连续站了多久</span>
+        <span><i class="lg-num" style="background:#f4f6f8;color:#66717e;">策</i>「开」= 它自己在调；「关」= 它不管了</span>
+      </div>
+
+      <div id="stageWrap">
+        <canvas id="duckCanvas"></canvas>
+        <div class="hud">
+          <span class="chip" id="cHeight">高度 <b>—</b></span>
+          <span class="chip" id="cUpright">状态 <b>—</b></span>
+          <span class="chip" id="cTime">已站 <b>—</b></span>
+          <span class="chip" id="cPolicy">策略 <b>开</b></span>
+        </div>
+        <div class="timeline">
+          <div class="track"><div class="fill" id="tlFill"></div></div>
+          <div class="cap"><span>0 秒</span><span>最长连续站立，10 秒 = 训练时的满分</span></div>
+        </div>
+        <div class="overlay" id="loading">
+          <div class="loading-box">
+            <div class="spin"></div>
+            <div class="t" id="loadTitle">准备模型…</div>
+            <div class="bar2"><i id="loadFill"></i></div>
+            <div class="n">模型和物理引擎全部本地加载，不上传任何数据</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="graduate" id="graduate" style="display:none;">
+        <h4>八关全过了</h4>
+        <p style="margin:6px 0 0;">
+          你现在已经知道了：试错怎么记分、表怎么装不下、奖励写歪会怎样、训练曲线为什么先平后陡、
+          怎么判断它是真会还是装的、以及这台鸭子为什么头重脚轻。
+          剩下的就是代码 —— <code>rl-lab/README.md</code> 里有五个可以直接跑的脚本。
+        </p>
+      </div>
+
+      <div class="btnrow" style="margin-top:10px;">
+        <button class="primary" id="btnPoke">推它一下</button>
+        <button id="btnPolicy">关掉策略，看它倒</button>
+        <button id="btnReset">回正</button>
+        <span style="font-size:11.5px;color:var(--ink-faint);">鼠标拖拽旋转视角，滚轮缩放</span>
+      </div>
+
+      <p class="sub" style="margin:8px 0 0;">
+        这版策略是真的站直了：躯干稳定在 11.5–11.8cm，几乎不晃。
+        第一版不是这样 —— 那一版它学会了用脑袋撑地，因为我的奖励函数写错了（第三关里那个真实事故）。
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<div class="footbar">
+  <button id="prev">上一关</button>
+  <div class="foot-center">
+    <div class="where" id="where">第 1 关 / 共 8 关</div>
+    <button id="btnReview">复习 · 术语</button>
+  </div>
+  <button class="primary" id="next">下一关</button>
+</div>
+
+<div class="reader-backdrop" id="readerBackdrop" hidden></div>
+<aside class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="readerTitle" hidden>
+  <div class="reader-head">
+    <div class="reader-heading">
+      <div class="reader-kicker">边做边读 · 与当前实验对应</div>
+      <h2 id="readerTitle">本关读本</h2>
+      <p>读不懂时展开，关掉就接着做；文字与完整读本保持同一份来源。</p>
+    </div>
+    <button class="reader-close" id="readerClose" aria-label="关闭读本">×</button>
+  </div>
+  <div class="reader-tabs" id="readerTabs" aria-label="相关章节"></div>
+  <div class="reader-source"><a id="readerSource" href="./start-here.html">在完整读本中打开这一章 ↗</a></div>
+  <article class="reader-body" id="readerBody"></article>
+</aside>
+
+<script type="module">
+import { ANATOMY_HARDWARE, GEOM_TO_HARDWARE } from '../js/anatomyHardware.js';
+
+/* ════════════════════════════════════════════════════════════
+   关卡切换 + 通关记录
+   ════════════════════════════════════════════════════════════ */
+const TOTAL = 8;
+let cur = 1;
+let behaviorKind = 'normal';
+const passed = new Set();
+
+const dots = document.getElementById('dots');
+for (let i = 1; i <= TOTAL; i++) {
+  const d = document.createElement('div');
+  d.className = 'step-dot';
+  d.textContent = String(i);
+  d.onclick = () => go(i);
+  dots.appendChild(d);
+}
+
+function mark(id) {
+  if (passed.has(id)) return;
+  passed.add(id);
+  if (passed.size === TOTAL) {
+    const g = document.getElementById('graduate');
+    if (g) g.style.display = 'block';
+  }
+  document.getElementById('scoreNum').textContent = String(passed.size);
+  const n = Number(id.slice(1));
+  dots.children[n - 1].classList.add('done');
+  dots.children[n - 1].textContent = '✓';
+  const m = document.getElementById('m' + n);
+  if (m) {
+    m.classList.add('ok');
+    m.querySelector('.state').textContent = '已通关';
+  }
+}
+
+function go(n) {
+  cur = Math.max(1, Math.min(TOTAL, n));
+  for (let i = 1; i <= TOTAL; i++) {
+    document.getElementById('st' + i).classList.toggle('on', i === cur);
+    const d = dots.children[i - 1];
+    d.classList.toggle('on', i === cur && !passed.has('s' + i));
+  }
+  document.getElementById('where').textContent = `第 ${cur} 关 / 共 ${TOTAL} 关`;
+  document.getElementById('prev').disabled = cur === 1;
+  document.getElementById('next').textContent = cur === TOTAL ? '回到第一关' : '下一关';
+  if (cur === 1) initAnatomy3D();
+  if (cur === 3) ensureView('duck2', { dist: 0.50, azim: 0.95, elev: 0.20, targetZ: 0.085 });
+  if (cur === 4) ensureView('duck3', { dist: 0.54, azim: 0.95, elev: 0.24, targetZ: 0.095 });
+  if (cur === 5) { ensureView('duck4', { dist: 0.42, azim: 0.95, elev: 0.20, targetZ: 0.08 }); if (H4) { drawChart4(); updateK4(); } }
+  if (cur === 7) drawTanhCurve();
+  if (cur === 6) {
+    ensureView('duck5a', { dist: 0.40, azim: 0.95, elev: 0.18, targetZ: 0.075 });
+    ensureView('duck5b', { dist: 0.40, azim: 0.95, elev: 0.18, targetZ: 0.075 });
+  }
+  if (cur === 6) { clearTrace(); renderS5(); }
+  if (cur === 8) initDuck();
+}
+document.getElementById('prev').onclick = () => go(cur - 1);
+document.getElementById('next').onclick = () => go(cur === TOTAL ? 1 : cur + 1);
+
+/* ════════════════════════════════════════════════════════════
+   课内读本：按关卡抽取 start-here.html，互动实验仍留在关卡里
+   ════════════════════════════════════════════════════════════ */
+const LESSON_READING = {
+  1: ['c0'],
+  2: ['c1', 'c3', 'c4', 'c5'],
+  3: ['c2', 'c6'],
+  4: ['c2', 'c7'],
+  5: ['c7'],
+  6: ['c0', 'c7'],
+  7: ['c2', 'c6', 'c7'],
+  8: ['c0', 'c2', 'c7', 'run'],
+};
+const CHAPTER_SHORT = {
+  c0: '为什么站不住', c1: '什么叫学习', c2: '观测与动作', c3: 'Q 表',
+  c4: '更新公式', c5: '探索与折扣', c6: '为什么用网络', c7: '真实训练',
+  c8: '自测十题', app: '术语表', run: '动手实践',
+};
+const reader = document.getElementById('reader');
+const readerBackdrop = document.getElementById('readerBackdrop');
+const readerBody = document.getElementById('readerBody');
+const readerTabs = document.getElementById('readerTabs');
+let readerSourcePromise = null;
+let readerChapters = [];
+let readerChapter = '';
+let readerReturnFocus = null;
+let readerRenderToken = 0;
+
+function loadReaderSource() {
+  if (!readerSourcePromise) {
+    readerSourcePromise = fetch('./start-here.html')
+      .then((res) => {
+        if (!res.ok) throw new Error(`读本该页载入失败：${res.status}`);
+        return res.text();
+      })
+      .then((html) => new DOMParser().parseFromString(html, 'text/html').querySelector('article'));
+  }
+  return readerSourcePromise;
+}
+
+function extractReaderChapter(article, id) {
+  const heading = article.querySelector(`h2#${id}`);
+  if (!heading) throw new Error(`读本里找不到章节 ${id}`);
+  const fragment = document.createDocumentFragment();
+  let node = heading;
+  while (node) {
+    if (node !== heading && node.tagName === 'H2') break;
+    // 原读本的互动实验已由八关课程承担，只抽取解释、表格和检查点。
+    if (!node.classList.contains('lab') && !(id === 'c8' && node.id === 'quiz')) {
+      fragment.appendChild(node.cloneNode(true));
+    }
+    node = node.nextElementSibling;
+  }
+  fragment.querySelectorAll('script, .lab').forEach((el) => el.remove());
+  fragment.querySelectorAll('[id], [onclick]').forEach((el) => {
+    el.removeAttribute('id');
+    el.removeAttribute('onclick');
+  });
+  fragment.querySelectorAll('a[href^="#"]').forEach((a) => {
+    a.href = `./start-here.html${a.getAttribute('href')}`;
+  });
+  return fragment;
+}
+
+async function renderReaderChapter(id) {
+  readerChapter = id;
+  const token = ++readerRenderToken;
+  readerTabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.chapter === id));
+  document.getElementById('readerSource').href = `./start-here.html#${id}`;
+  readerBody.innerHTML = '<div class="reader-loading">正在打开对应章节…</div>';
+  readerBody.scrollTop = 0;
+  try {
+    const article = await loadReaderSource();
+    if (token !== readerRenderToken) return;
+    const content = extractReaderChapter(article, id);
+    readerBody.replaceChildren(content);
+    if (id === 'c8') {
+      const link = document.createElement('div');
+      link.className = 'reader-quiz-link';
+      link.innerHTML = '十道题在完整读本里逐题展开。<br><a href="./start-here.html#c8">开始自测十题 ↗</a>';
+      readerBody.appendChild(link);
+    }
+  } catch (err) {
+    if (token !== readerRenderToken) return;
+    readerBody.innerHTML = '<div class="reader-loading">这一章暂时没能展开。你仍可以通过上方链接打开完整读本。</div>';
+    console.error(err);
+  }
+}
+
+function openReader(chapters, title) {
+  readerReturnFocus = document.activeElement;
+  readerChapters = chapters;
+  document.getElementById('readerTitle').textContent = title;
+  readerTabs.innerHTML = chapters.map((id) =>
+    `<button class="reader-tab" data-chapter="${id}">${CHAPTER_SHORT[id]}</button>`).join('');
+  reader.hidden = false;
+  readerBackdrop.hidden = false;
+  renderReaderChapter(chapters[0]);
+  document.getElementById('readerClose').focus();
+}
+
+function closeReader() {
+  if (reader.hidden) return;
+  reader.hidden = true;
+  readerBackdrop.hidden = true;
+  readerRenderToken += 1;
+  if (readerReturnFocus && readerReturnFocus.isConnected) readerReturnFocus.focus();
+}
+
+for (let i = 1; i <= TOTAL; i++) {
+  const button = document.createElement('button');
+  button.className = 'mission-read';
+  button.textContent = `本关读本 · ${LESSON_READING[i].length} 篇`;
+  button.setAttribute('aria-label', `打开第 ${i} 关对应的深度读本`);
+  button.onclick = () => openReader(LESSON_READING[i], `第 ${i} 关 · 对照读本`);
+  const mission = document.getElementById(`m${i}`);
+  mission.insertBefore(button, mission.querySelector('.state'));
+}
+document.getElementById('btnReview').onclick = () => openReader(['c8', 'app', 'run'], '复习 · 术语 · 动手');
+readerTabs.onclick = (event) => {
+  const button = event.target.closest('button[data-chapter]');
+  if (button && readerChapters.includes(button.dataset.chapter)) renderReaderChapter(button.dataset.chapter);
+};
+readerBody.addEventListener('click', (event) => {
+  const button = event.target.closest('.check > button');
+  if (!button) return;
+  const check = button.parentElement;
+  check.classList.toggle('open');
+  button.textContent = check.classList.contains('open') ? '收起答案' : '看答案';
+});
+document.getElementById('readerClose').onclick = closeReader;
+readerBackdrop.onclick = closeReader;
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeReader();
+});
+function openCourseFromHash() {
+  if (location.hash === '#review') {
+    openReader(['c8', 'app', 'run'], '复习 · 术语 · 动手');
+    return;
+  }
+  const match = location.hash.match(/^#st([1-8])$/);
+  if (match) go(Number(match[1]));
+}
+window.addEventListener('hashchange', openCourseFromHash);
+window.addEventListener('DOMContentLoaded', openCourseFromHash, { once: true });
+
+/* ════════════════════════════════════════════════════════════
+   第一关：人机赛跑
+   ════════════════════════════════════════════════════════════ */
+const W = 5, H = 5, START = [0, 0], GOAL = [4, 4], PIT = [2, 2];
+const ACTS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+const ANAME = ['上', '下', '左', '右'];
+const ARROW = ['↑', '↓', '←', '→'];
+const ALPHA = 0.2, GAMMA = 0.95, EPS = 0.2;
+
+let qq, s1 = { state: START.slice(), you: null, youScore: 0, ai: null, aiScore: 0, done: false, phase: 'idle', last: null, log: [], board: [], trained: 0, trace: [], touched: new Set(), snaps: null, epReturns: [], replayQ: null, replayMarks: null };
+let aiTimer = null, aiWarm = false;
+
+function near(a, b) { return a[0] === b[0] && a[1] === b[1]; }
+function posText(p) { return `第 ${p[0] + 1} 行第 ${p[1] + 1} 列`; }
+function key(s) { return s[0] * W + s[1]; }
+let qvis = new Uint16Array(100);
+function resetQ() { qq = Array.from({ length: 25 }, () => [0, 0, 0, 0]); qvis = new Uint16Array(100); }
+
+function envStep(st, a) {
+  const r = st[0] + ACTS[a][0], c = st[1] + ACTS[a][1];
+  if (r < 0 || r >= H || c < 0 || c >= W) return [st, -1, false];
+  if (r === PIT[0] && c === PIT[1]) return [[r, c], -10, true];
+  if (r === GOAL[0] && c === GOAL[1]) return [[r, c], 10, true];
+  return [[r, c], -0.1, false];
+}
+
+function s1reset() {
+  resetQ();
+  clearInterval(aiTimer);
+  s1 = { state: START.slice(), you: null, youScore: 0, ai: null, aiScore: 0, done: false, phase: 'ready', last: null, log: [], board: [], trained: 0, trace: [], touched: new Set(), snaps: null, epReturns: [], replayQ: null, replayMarks: null };
+  aiWarm = false;
+  document.getElementById('btnRunAI').disabled = true;
+  document.getElementById('btnTrain').disabled = false;
+  document.getElementById('racerYou').className = 'racer';
+  document.getElementById('racerAI').className = 'racer';
+  document.querySelector('#racerYou b').textContent = '—';
+  document.querySelector('#racerAI b').textContent = '—';
+  document.querySelector('#racerYou em').textContent = '0.0 分';
+  document.querySelector('#racerAI em').textContent = '0.0 分';
+  document.getElementById('m2state').textContent = '未开始';
+  document.getElementById('raceNote').className = 'note';
+  document.getElementById('raceNote').innerHTML =
+    '它一开始什么都不知道：走错扣分，走对加分，四个方向的分就是这样被一点点改出来的。';
+  render();
+}
+
+function renderBoard() {
+  const body = document.getElementById('board');
+  if (!s1.board.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">还没有记录</td></tr>';
+    return;
+  }
+  const scores = s1.board.map((r) => r.score);
+  const best = Math.max(...scores);
+  const uniqueBest = scores.filter((v) => v === best).length === 1;
+  body.innerHTML = s1.board.map((r) => `
+    <tr class="${uniqueBest && r.score === best ? 'best' : ''}">
+      <td>${r.n}</td>
+      <td class="who">${r.who}</td>
+      <td>${r.steps}</td>
+      <td>${r.score.toFixed(1)}</td>
+      <td>${r.trained}</td>
+    </tr>`).join('');
+}
+
+function addRecord(who, steps, score, trained) {
+  s1.board.push({ n: 0, who, steps, score, trained });
+  if (s1.board.length > 6) s1.board.shift();
+  s1.board.forEach((r, i) => { r.n = i + 1; });
+  renderBoard();
+}
+
+function logRow(html) {
+  s1.log.unshift(html);
+  if (s1.log.length > 3) s1.log.pop();
+  document.getElementById('log').innerHTML = s1.log.map((t) => `<div class="row">${t}</div>`).join('');
+}
+
+function youMove(dir) {
+  if (s1.done) return;                        // 已经走完
+  const [nxt, r, done] = envStep(s1.state, dir);
+  s1.inspect = null;
+  s1.trace.push({ from: s1.state.slice(), a: dir, r, to: nxt.slice(), done });
+  s1.state = nxt.slice();
+  s1.you = (s1.you || 0) + 1;
+  s1.youScore = Math.round((s1.youScore + r) * 10) / 10;
+  document.querySelector('#racerYou b').textContent = s1.you + ' 步';
+  document.querySelector('#racerYou em').textContent = s1.youScore.toFixed(1) + ' 分';
+
+  if (done && near(nxt, GOAL)) {
+    s1.state = nxt.slice();
+    s1.done = true;
+    document.getElementById('m2state').textContent = '你赢了，等它';
+    logRow(`你用了 <b>${s1.you} 步</b>走到终点，这一趟 <b>${s1.youScore.toFixed(1)} 分</b>。已记进成绩单。`);
+    addRecord('你', s1.you, s1.youScore, '—');
+    learnFromMyWalk();
+    finishRace();
+  } else if (done) {
+    logRow(`掉坑了，这一趟只剩 <b>${s1.youScore.toFixed(1)} 分</b>。`);
+    learnFromMyWalk();
+    s1.you = null;
+    s1.youScore = 0;
+    s1.state = START.slice();
+    document.querySelector('#racerYou b').textContent = '—';
+    document.querySelector('#racerYou em').textContent = '0.0 分';
+  } else if (near(nxt, s1.state) && r === -1) {
+    logRow(`前面是墙，走不动，这一步白走还扣 1 分（现在 ${s1.youScore.toFixed(1)} 分）。`);
+  }
+  render();
+}
+
+function learnFromMyWalk() {
+  if (!s1.trace.length) return;
+  const touched = new Set();
+  let biggest = null;
+  // 从最后一步往回算，和 Q-learning 的规矩一样：后面学到的，回传给前面
+  for (let i = s1.trace.length - 1; i >= 0; i--) {
+    const t = s1.trace[i];
+    const k = key(t.from);
+    const old = qq[k][t.a];
+    const target = t.done ? t.r : t.r + GAMMA * Math.max(...qq[key(t.to)]);
+    const nw = old + ALPHA * (target - old);
+    qq[k][t.a] = nw;
+    qvis[k * 4 + t.a] += 1;
+    touched.add(k);
+    if (!biggest || Math.abs(nw - old) > Math.abs(biggest.delta)) {
+      biggest = { pos: t.from, a: t.a, old, nw, delta: nw - old };
+    }
+  }
+  s1.touched = touched;
+  s1.trace = [];
+  s1.inspect = biggest ? biggest.pos.slice() : null;
+  s1.inspectInfo = biggest;
+  if (biggest) {
+    logRow(`这一趟也写进了打分表：改动了 <b>${touched.size} 格</b>，
+      最大的一处是 ${posText(biggest.pos)}「${ANAME[biggest.a]}」：
+      <b>${biggest.old.toFixed(2)} → ${biggest.nw.toFixed(2)}</b>。
+      一次只动这么一点，所以要练很多次。`);
+  }
+}
+
+function finishRace() {
+  const you = s1.you, ai = s1.ai;
+  const ys = s1.youScore, as = s1.aiScore;
+  const note = document.getElementById('raceNote');
+  if (you === null && ai === null) return;
+
+  if (you === null || ai === null) {
+    note.className = 'note';
+    note.innerHTML = ai !== null
+      ? `它这一趟：<b>${ai} 步，${as.toFixed(1)} 分</b>（累计练了 ${s1.trained} 回合）。你也可以点「我再走一遍」跟它比。`
+      : `你这一趟：<b>${you} 步，${ys.toFixed(1)} 分</b>。点「让它学 50 回合」，看它能不能比你少走几步。`;
+    return;
+  }
+
+  const head = `<b>你：${you} 步，${ys.toFixed(1)} 分　·　它：${ai} 步，${as.toFixed(1)} 分</b><br>`;
+  if (ai < you) {
+    note.className = 'note good';
+    note.innerHTML = head + '它没被告知规则，只摔了几十次，就找到了一条比你更短的路 —— 步数少，分就高。';
+  } else if (ai === you) {
+    note.className = 'note';
+    note.innerHTML = head + '打平。它用 50 回合，学会了你用脑子算出来的那条路。';
+  } else {
+    note.className = 'note warn';
+    note.innerHTML = head + '你赢了。50 回合还太少，它有的格子还没走到 —— 多练几轮，它的步数会更少、分更高。';
+  }
+  document.getElementById('m2state').textContent = `${you} 步 ${ys.toFixed(1)} 分 vs 它 ${ai} 步 ${as.toFixed(1)} 分`;
+  mark('s2');
+}
+
+function trainAI() {
+  clearInterval(aiTimer);
+  document.getElementById('btnTrain').disabled = true;
+  s1.trained += 50;
+  s1.inspect = null; s1.inspectInfo = null;   // 训练会改写数值，之前那格的高亮说明就作废了
+  s1.log = [];
+  // 50 回合训练，同时记录 4 个采样回合的完整路径和表格快照
+  const sampleAt = [0, 15, 30, 49];
+  s1.snaps = {};
+  s1.epReturns = [];
+  for (let ep = 0; ep < 50; ep++) {
+    let st = START.slice(), total = 0;
+    const path = [];
+    for (let t = 0; t < 60; t++) {
+      let a, explored = false;
+      if (Math.random() < EPS) { a = Math.floor(Math.random() * 4); explored = true; }
+      else {
+        const v = qq[key(st)], b = Math.max(...v);
+        const idx = v.map((x, i) => (x === b ? i : -1)).filter((i) => i >= 0);
+        a = idx[Math.floor(Math.random() * idx.length)];
+      }
+      const [nxt, r, done] = envStep(st, a);
+      path.push({ pos: nxt.slice(), a, explored });
+      const target = done ? r : r + GAMMA * Math.max(...qq[key(nxt)]);
+      qq[key(st)][a] += ALPHA * (target - qq[key(st)][a]);
+      qvis[key(st) * 4 + a] += 1;
+      st = nxt; total += r;
+      if (done) break;
+    }
+    s1.epReturns.push(Math.round(total * 10) / 10);
+    if (sampleAt.includes(ep)) {
+      s1.snaps[ep + 1] = {
+        q: qq.map((c) => c.slice()),
+        path,
+        ret: Math.round(total * 10) / 10,
+      };
+    }
+  }
+  aiWarm = true;
+  s1.last = null;
+  document.getElementById('btnRunAI').disabled = false;
+  logRow(`又练了 50 回合（累计 <b>${s1.trained} 回合</b>）。点「让它自己走」看看这次走几步。`);
+  document.getElementById('m2state').textContent = '已学会，等它走';
+  buildReplayUI();
+  render();
+}
+
+function runAI() {
+  if (!aiWarm) return;
+  clearInterval(aiTimer);
+  const path = [];
+  let st = START.slice();
+  for (let t = 0; t < 40; t++) {
+    const v = qq[key(st)], b = Math.max(...v);
+    const idx = v.map((x, i) => (x === b ? i : -1)).filter((i) => i >= 0);
+    const a = idx[Math.floor(Math.random() * idx.length)];
+    const [nxt, r, done] = envStep(st, a);
+    path.push([nxt.slice(), a, r]);
+    st = nxt;
+    if (done) break;
+  }
+  let i = 0;
+  s1.state = START.slice();
+  s1.aiScore = 0;
+  document.querySelector('#racerAI em').textContent = '0.0 分';
+  s1.phase = 'ai';
+  document.getElementById('btnTrain').disabled = true;
+  aiTimer = setInterval(() => {
+    const [pos, act, rew] = path[i];
+    s1.state = pos.slice();
+    s1.aiScore = Math.round((s1.aiScore + rew) * 10) / 10;
+    document.querySelector('#racerAI b').textContent = (i + 1) + ' 步';
+    document.querySelector('#racerAI em').textContent = s1.aiScore.toFixed(1) + ' 分';
+    if (i < 3) logRow(`它选了「${ANAME[act]}」，现在在${posText(pos)}。`);
+    render();
+    i++;
+    if (i >= path.length) {
+      clearInterval(aiTimer);
+      s1.ai = path.length;
+      document.querySelector('#racerAI b').textContent = s1.ai + ' 步';
+      document.querySelector('#racerAI em').textContent = s1.aiScore.toFixed(1) + ' 分';
+      document.getElementById('btnTrain').disabled = false;
+      if (!near(s1.state, GOAL)) {
+        logRow(`它这次没走到终点 —— 累计才 ${s1.trained} 回合，再点一次「让它学 50 回合」。`);
+        addRecord('它', s1.ai, s1.aiScore, `${s1.trained} 回合`);
+        s1.ai = null;
+      } else {
+        addRecord('它', s1.ai, s1.aiScore, `${s1.trained} 回合`);
+      }
+      finishRace();
+    }
+  }, 220);
+}
+
+document.querySelectorAll('.dpad button').forEach((b) => {
+  b.onclick = () => { if (cur === 2) youMove(Number(b.dataset.dir)); };
+});
+document.addEventListener('keydown', (e) => {
+  if (!reader.hidden) return;
+  if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (cur !== 2) {
+    if (e.key === 'ArrowRight') go(cur + 1);
+    if (e.key === 'ArrowLeft') go(cur - 1);
+    return;
+  }
+  const map = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 };
+  if (e.key in map) { e.preventDefault(); youMove(map[e.key]); }
+});
+document.getElementById('btnTrain').onclick = trainAI;
+document.getElementById('btnRunAI').onclick = runAI;
+document.getElementById('btnRestart').onclick = s1reset;
+document.getElementById('btnAgain').onclick = () => {
+  if (aiTimer) clearInterval(aiTimer);
+  s1.you = null; s1.youScore = 0; s1.done = false;
+  s1.inspect = null; s1.inspectInfo = null; s1.touched = new Set();
+  s1.state = START.slice();
+  document.querySelector('#racerYou b').textContent = '—';
+  document.querySelector('#racerYou em').textContent = '0.0 分';
+  document.getElementById('m2state').textContent = '轮到你走';
+  logRow('回到起点。这次试试能不能比刚才少走几步。');
+  render();
+};
+
+/* ── 看它怎么学会的：分段回放 ── */
+let replayTimer = null;
+
+function buildReplayUI() {
+  const box = document.getElementById('replayBtns');
+  box.innerHTML = '';
+  document.getElementById('replayBox').style.display = 'block';
+  Object.keys(s1.snaps).map(Number).forEach((ep) => {
+    const b = document.createElement('button');
+    b.textContent = `第 ${ep} 回合`;
+    b.onclick = () => replayEpisode(ep, b);
+    box.appendChild(b);
+  });
+  drawSpark();
+}
+
+function drawSpark() {
+  const cv = document.getElementById('spark');
+  if (!cv.clientWidth) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const data = s1.epReturns || [];
+  if (!data.length) return;
+  const max = Math.max(...data, 10);
+  const min = Math.min(...data, -14);
+  const pad = { l: 4, r: 4, t: 4, b: 14 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const bw = pw / data.length;
+  const y0 = pad.t + ph * (1 - (0 - min) / (max - min));
+  ctx.fillStyle = '#e8b26e';
+  data.forEach((v, i) => {
+    const x = pad.l + i * bw;
+    const y = pad.t + ph * (1 - (v - min) / (max - min));
+    ctx.fillRect(x, Math.min(y, y0), Math.max(bw - 1, 1), Math.max(Math.abs(y - y0), 1));
+  });
+  ctx.fillStyle = '#8894a1';
+  ctx.font = '9px -apple-system, sans-serif';
+  ctx.fillText('每一回合的得分（越靠右是练得越多之后）', pad.l, h - 3);
+}
+
+function replayEpisode(ep, btn) {
+  clearInterval(replayTimer);
+  document.querySelectorAll('#replayBtns button').forEach((x) => x.classList.toggle('on', x === btn));
+  const snap = s1.snaps[ep];
+  s1.replayQ = snap.q;
+  s1.replayMarks = [];
+  s1.inspect = null;
+  s1.state = START.slice();
+  let i = 0;
+  replayTimer = setInterval(() => {
+    const step = snap.path[i];
+    if (!step) {
+      clearInterval(replayTimer);
+      logRow(`第 ${ep} 回合走完：${snap.path.length} 步，得 ${snap.ret} 分。`);
+      s1.replayQ = null;
+      s1.replayMarks = [];
+      render();
+      return;
+    }
+    s1.state = step.pos.slice();
+    s1.replayMarks.push({ pos: step.pos.slice(), explored: step.explored });
+    render();
+    i += 1;
+  }, 170);
+}
+
+function render() {
+  const svg = document.getElementById('grid');
+  const CELL = 50, PAD = 6, GAP = 4;
+  const parts = [];
+  const size = W * CELL + (W - 1) * GAP;
+
+  for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+      const x = PAD + c * (CELL + GAP), y = PAD + r * (CELL + GAP);
+      const isPit = r === PIT[0] && c === PIT[1];
+      const isGoal = r === GOAL[0] && c === GOAL[1];
+      const isCur = s1.state[0] === r && s1.state[1] === c;
+      const mine = s1.touched.has(r * W + c);
+      const tableNow = s1.replayQ || qq;
+      const vals = tableNow[r * W + c];
+      const kk = r * W + c;
+      // 只在「试过的方向」里挑最高分：没试过的方向还是 0，不能拿它当最优
+      let best = -Infinity, bestA = -1;
+      for (let a = 0; a < 4; a++) {
+        if (qvis[kk * 4 + a] > 0 && vals[a] > best) { best = vals[a]; bestA = a; }
+      }
+      const learned = bestA >= 0;
+      const strong = learned && Math.abs(best) >= 0.05;   // 分够大才用实色，太小用浅灰表示「还不可信」
+
+      parts.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="8"
+        fill="${isPit ? '#fbeceb' : isGoal ? '#eaf5f0' : '#fbfcfd'}"
+        stroke="${isCur ? '#d98324' : '#eef1f5'}" stroke-width="${isCur ? 2 : 1}"/>`);
+      if (mine) parts.push(`<circle cx="${x + CELL - 7}" cy="${y + 7}" r="2.6" fill="#7aa7cc"/>`);
+      if (s1.replayMarks) {
+        const m = s1.replayMarks.find((mm) => mm.pos[0] === r && mm.pos[1] === c);
+        if (m) parts.push(`<circle cx="${x + 7}" cy="${y + 7}" r="2.4" fill="${m.explored ? '#e08a1e' : '#1f8a70'}"/>`);
+      }
+
+      if (isPit) {
+        parts.push(`<text x="${x + CELL / 2}" y="${y + CELL / 2 + 7}" text-anchor="middle" font-size="18" fill="#b8412f">×</text>`);
+      } else if (isGoal) {
+        parts.push(`<rect x="${x + CELL / 2 - 7}" y="${y + 11}" width="3" height="24" fill="#1f7a60"/>`);
+        parts.push(`<path d="M${x + CELL / 2 - 4} ${y + 12} L${x + CELL / 2 + 15} ${y + 18} L${x + CELL / 2 - 4} ${y + 25} Z" fill="#1f7a60"/>`);
+      } else if (!learned) {
+        parts.push(`<text x="${x + CELL / 2}" y="${y + CELL / 2 + 4}" text-anchor="middle" font-size="12" fill="#e1e7ee">·</text>`);
+      } else {
+        const idx = bestA;
+        const col = strong ? (best >= 0 ? '#1f7a60' : '#b8412f') : '#aab6c2';
+        parts.push(`<text x="${x + CELL / 2}" y="${y + CELL / 2 + 4}" text-anchor="middle" font-size="18"
+          fill="${col}" opacity="${strong ? 0.85 : 0.6}">${ARROW[idx]}</text>`);
+        parts.push(`<text x="${x + CELL / 2}" y="${y + CELL - 8}" text-anchor="middle" font-size="8.5"
+          fill="${strong ? '#8894a1' : '#b8c0ca'}" font-family="var(--mono)">${Math.abs(best) < 1 ? best.toFixed(2) : best.toFixed(1)}</text>`);
+      }
+    }
+  }
+
+  const ax = PAD + s1.state[1] * (CELL + GAP) + CELL / 2;
+  const ay = PAD + s1.state[0] * (CELL + GAP) + CELL / 2;
+  parts.push(`<circle cx="${ax}" cy="${ay}" r="12" fill="#d98324" opacity="0.15"/>`);
+  parts.push(`<circle cx="${ax}" cy="${ay}" r="6.5" fill="#d98324"/>`);
+
+  svg.setAttribute('viewBox', `0 0 ${size + PAD * 2} ${size + PAD + 6}`);
+  svg.innerHTML = parts.join('');
+
+  const shown = s1.inspect || s1.state;
+  const vals = (s1.replayQ || qq)[key(shown)];
+  const cap = document.getElementById('qcaption');
+  if (s1.inspect && s1.inspectInfo) {
+    const b = s1.inspectInfo;
+    cap.innerHTML = `你刚才改动最大的一格是${posText(shown)}的「${ANAME[b.a]}」：
+      <b>${b.old.toFixed(2)} → ${b.nw.toFixed(2)}</b>。一次只挪这么一小步，所以要练很多趟才准。
+      <br><span style="color:var(--ink-faint)">越靠近起点，格子上的数越小 —— 它们只知道「走一步要扣 0.1」，
+      还不知道终点有 10 分。好处是一步一步往回传的。</span>`;
+  } else if (near(s1.state, GOAL)) {
+    cap.innerHTML = '这里是终点，走到就算赢。终点这一格不用打分 —— 到了就结束了，没有「下一步」要比。';
+  } else if (near(s1.state, PIT)) {
+    cap.innerHTML = '这里是坑，掉进来就结束。坑这一格也不用打分。';
+  } else if (aiWarm) {
+    const best = Math.max(...vals);
+    const tie = vals.filter((v) => v === best).length > 1;
+    cap.innerHTML = tie
+      ? `它现在在${posText(s1.state)}。四个方向的分一样高（都是 ${best.toFixed(1)} 分），说明这一格它还没分出好坏，只能随便挑一个。`
+      : `它现在在${posText(s1.state)}。四个方向里，「${ANAME[vals.indexOf(best)]}」的分最高（${best.toFixed(1)} 分），所以它下次最想往那边走。`;
+  } else {
+    cap.innerHTML = `它现在在${posText(s1.state)}。这四个方向它都还没走过，所以四个都是 0 分 —— 只能瞎猜。`;
+  }
+  const shownK = key(shown);
+  document.getElementById('qmini').innerHTML = vals.map((v, i) => {
+    const tried = qvis[shownK * 4 + i] > 0;
+    return `<div class="qcell">
+      <span class="dir">${ARROW[i]} ${ANAME[i]}</span>
+      <span class="num">${tried ? v.toFixed(2) : '—'}</span>
+      <span class="unit">${tried ? '分' : '没试过'}</span>
+    </div>`;
+  }).join('');
+}
+
+s1reset();
+
+/* ════════════════════════════════════════════════════════════
+   第二关：撑爆表格
+   ════════════════════════════════════════════════════════════ */
+const dim = document.getElementById('dim');
+dim.oninput = () => {
+  const d = Number(dim.value);
+  document.getElementById('dimv').textContent = String(d);
+  document.getElementById('rows').innerHTML = `10<sup style="font-size:0.62em;vertical-align:super;">${d}</sup>`;
+  document.getElementById('rowsRead').innerHTML = `= 1 后面跟 <b>${d} 个零</b>，也就是 ${d + 1} 位数`;
+  const note = document.getElementById('rowsNote');
+  const boom = document.getElementById('boom');
+  if (d < 6) note.textContent = '这个规模还能用表格，格子世界就是这种量级。';
+  else if (d < 12) note.textContent = '理论上还存得下，但已经没人这么干了。';
+  else if (d < 81) note.textContent = '地球上所有硬盘加起来也不够。继续拖。';
+  else note.textContent = '比宇宙里的原子还多。';
+  boom.style.display = d >= 81 ? 'block' : 'none';
+  document.getElementById('m3state').textContent = d >= 81 ? '通关' : `${d} 维`;
+  if (d >= 81) mark('s3');
+};
+dim.oninput();
+
+function drawCurve() {
+  const cv = document.getElementById('curve');
+  if (!cv || !cv.clientWidth) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { l: 34, r: 10, t: 12, b: 22 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const X = (t) => pad.l + pw * ((t + 20) / 40);
+  const Y = (v) => pad.t + ph * (1 - (v + 25) / 50);
+
+  ctx.strokeStyle = '#eef1f5'; ctx.lineWidth = 1;
+  for (const gy of [-20, 0, 20]) {
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(gy)); ctx.lineTo(w - pad.r, Y(gy)); ctx.stroke();
+    ctx.fillStyle = '#b8c0ca'; ctx.font = '9px -apple-system, sans-serif';
+    ctx.fillText(gy + '°', 5, Y(gy) + 3);
+  }
+
+  const table = [[-20, -18], [-10, -9], [0, 0], [10, 9], [20, 18]];
+  ctx.strokeStyle = '#b8c0ca'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < table.length; i++) {
+    const [t, v] = table[i];
+    const x0 = X(t), y0 = Y(v);
+    if (i === 0) ctx.moveTo(x0, y0);
+    else { ctx.lineTo(x0, Y(table[i - 1][1])); ctx.lineTo(x0, y0); }
+  }
+  ctx.stroke();
+  table.forEach(([t, v]) => {
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#b8c0ca'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(X(t), Y(v), 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  });
+
+  ctx.strokeStyle = '#d98324'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let t = -20; t <= 20; t += 0.5) {
+    const v = 22 * Math.tanh(t / 12);
+    t === -20 ? ctx.moveTo(X(t), Y(v)) : ctx.lineTo(X(t), Y(v));
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#d98324';
+  ctx.fillRect(pad.l + 6, pad.t + 6, 10, 3);
+  ctx.fillText('函数（神经网络）', pad.l + 20, pad.t + 11);
+  ctx.fillStyle = '#8894a1';
+  ctx.fillRect(pad.l + 6, pad.t + 22, 10, 3);
+  ctx.fillText('查表', pad.l + 20, pad.t + 27);
+
+  ctx.fillStyle = '#b8c0ca';
+  ctx.fillText('身体前倾角 →', pad.l, h - 6);
+}
+
+/* ════════════════════════════════════════════════════════════
+   第三关：找漏洞
+   ════════════════════════════════════════════════════════════ */
+const UPRIGHT = 0.98, ACTMAG = 0.35;
+const found = new Set();
+
+function updReward() {
+  const a = Number(document.getElementById('wAlive').value);
+  const u = Number(document.getElementById('wUp').value);
+  const p = Number(document.getElementById('wAct').value);
+  document.getElementById('vAlive').textContent = a.toFixed(2);
+  document.getElementById('vUp').textContent = u.toFixed(2);
+  document.getElementById('vAct').textContent = p.toFixed(3);
+
+  const up = u * UPRIGHT, pen = p * ACTMAG * ACTMAG;
+  const total = a + up - pen;
+  document.getElementById('rewardVal').innerHTML = `${total.toFixed(2)}<span style="font-size:14px;color:var(--ink-faint);letter-spacing:0;"> 分</span>`;
+  document.getElementById('rewardFormula').textContent =
+    `这一次的分数 = 活着 ${a.toFixed(2)}\n` +
+    `           + 站直 ${u.toFixed(2)} × 0.98\n` +
+    `           − 乱动 ${p.toFixed(3)} × 0.35 × 0.35\n` +
+    `         = ${a.toFixed(2)} + ${up.toFixed(2)} − ${pen.toFixed(3)}\n` +
+    `         = ${total.toFixed(2)} 分`;
+
+  const el = document.getElementById('prediction');
+  let kind = null, msg = '';
+  if (a < 0.15) {
+    kind = 'lie'; msg = '<b>躺平。</b>躺着也能拿到「站直」那部分分，还省力气。训出来的策略会瘫在地上。';
+  } else if (p < 0.004) {
+    kind = 'shake'; msg = '<b>抽搐。</b>动作不扣分了，抖着也能活，还能多拿站直分。出来是个癫痫鸭子。';
+  } else if (u > 1.2) {
+    kind = 'lock'; msg = '<b>锁死。</b>站直权重太高，它宁可僵硬站着也不敢迈步。稳，但动不了。';
+  } else {
+    msg = '这个配比是训练用的原版：站着有奖励，倒下结束，乱动略扣分。三股力互相制衡，才有「站着还能微调」的行为。';
+  }
+  el.className = 'note' + (kind ? ' warn' : ' good');
+  el.innerHTML = msg;
+
+  // 让鸭子当场演一遍
+  behaviorKind = kind || 'normal';
+  const bnote = document.getElementById('behaviorNote');
+  if (bnote) {
+    bnote.className = 'note' + (kind ? ' warn' : '');
+    bnote.innerHTML = {
+      lie: '练出来的样子：<b>躺平不动</b>。它发现躺着也有分，还省力气。',
+      shake: '练出来的样子：<b>高频抽搐</b>。动作不要钱了，抖着也能活。',
+      lock: '练出来的样子：<b>关节锁死</b>。站着最安全，但也动不了。',
+      normal: '练出来的样子：<b>站直 + 小幅微调</b>。三股力刚好互相制衡。',
+    }[behaviorKind];
+  }
+
+  // 正在生效的那一种：橙色实心；找到过的：绿色打勾（这是记录，不会消失）
+  document.querySelectorAll('.badge').forEach((b) => b.classList.toggle('live', b.dataset.b === kind));
+  if (kind && !found.has(kind)) {
+    found.add(kind);
+    const badge = document.querySelector(`.badge[data-b="${kind}"]`);
+    badge.classList.add('on');
+    badge.textContent = '✓ ' + badge.textContent;
+    document.getElementById('m4state').textContent = `已找到 ${found.size} / 3`;
+    if (found.size === 3) mark('s4');
+  }
+}
+['wAlive', 'wUp', 'wAct'].forEach((id) => { document.getElementById(id).oninput = updReward; });
+
+document.getElementById('btnResetW').onclick = () => {
+  const defs = { wAlive: 1, wUp: 0.5, wAct: 0.02 };
+  for (const [id, v] of Object.entries(defs)) document.getElementById(id).value = String(v);
+  updReward();
+};
+updReward();
+
+/* ════════════════════════════════════════════════════════════
+   第四关：真实训练曲线 + 会站会倒的鸭子
+   ════════════════════════════════════════════════════════════ */
+let H4 = null;
+const s4 = { ep: 0, playing: false, timer: null };
+
+async function loadHistory() {
+  if (H4) return H4;
+  const d = await (await fetch('./runs/train_history.json')).json();
+  const lens = d.lens;
+  const ma = lens.map((_, i) => {
+    const seg = lens.slice(Math.max(0, i - 29), i + 1);
+    return seg.reduce((x, y) => x + y, 0) / seg.length;
+  });
+  const turn = ma.findIndex((v) => v >= 100);
+  H4 = { lens, ma, turn: turn < 0 ? 1500 : turn };
+  return H4;
+}
+
+function drawChart4() {
+  const cv = document.getElementById('chart4');
+  if (!cv || !cv.clientWidth || !H4) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { l: 40, r: 12, t: 10, b: 20 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const n = H4.lens.length;
+  const X = (i) => pad.l + pw * (i / (n - 1));
+  const Y = (v) => pad.t + ph * (1 - v / 520);
+
+  ctx.strokeStyle = '#eef1f5';
+  ctx.lineWidth = 1;
+  for (const gy of [0, 250, 500]) {
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(gy)); ctx.lineTo(w - pad.r, Y(gy)); ctx.stroke();
+    ctx.fillStyle = '#b8c0ca'; ctx.font = '9px -apple-system, sans-serif';
+    ctx.fillText(String(gy), 8, Y(gy) + 3);
+  }
+
+  ctx.strokeStyle = '#d7dde4'; ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  H4.lens.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+  ctx.stroke();
+
+  ctx.strokeStyle = '#d98324'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  H4.ma.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+  ctx.stroke();
+
+  // 竖线
+  const x = X(s4.ep);
+  ctx.strokeStyle = 'rgba(217,131,36,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+  ctx.setLineDash([]);
+  const yv = Y(H4.lens[s4.ep]);
+  ctx.fillStyle = '#d98324';
+  ctx.beginPath(); ctx.arc(x, yv, 3.5, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#8894a1';
+  ctx.font = '10px -apple-system, sans-serif';
+  ctx.fillText('第 1 回合', pad.l, h - 5);
+  ctx.fillText('第 ' + n + ' 回合', w - pad.r - 62, h - 5);
+}
+
+function updateK4() {
+  if (!H4) return;
+  document.getElementById('k4ep').textContent = String(s4.ep + 1);
+  document.getElementById('k4len').textContent = H4.lens[s4.ep] + ' 步';
+  document.getElementById('k4ma').textContent = Math.round(H4.ma[s4.ep]) + ' 步';
+}
+
+async function setEp(ep) {
+  await loadHistory();
+  s4.ep = Math.max(0, Math.min(H4.lens.length - 1, ep));
+  drawChart4();
+  updateK4();
+}
+
+function chartEpFromEvent(e) {
+  const cv = document.getElementById('chart4');
+  const r = cv.getBoundingClientRect();
+  const padL = 40, padR = 12;
+  const t = (e.clientX - r.left - padL) / (r.width - padL - padR);
+  return Math.round(Math.max(0, Math.min(1, t)) * (H4.lens.length - 1));
+}
+
+(async function initS4() {
+  await loadHistory();
+  await setEp(H4.turn);
+  const cv = document.getElementById('chart4');
+  cv.addEventListener('pointerdown', (e) => { s4.timer && stopPlay4(); setEp(chartEpFromEvent(e)); });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons) setEp(chartEpFromEvent(e)); });
+
+  document.getElementById('btnPlay4').onclick = () => {
+    if (s4.playing) { stopPlay4(); return; }
+    s4.playing = true;
+    document.getElementById('btnPlay4').textContent = '暂停';
+    s4.ep = 0;
+    s4.timer = setInterval(() => {
+      s4.ep = Math.min(H4.lens.length - 1, s4.ep + Math.ceil(H4.lens.length / 260));
+      drawChart4();
+      updateK4();
+      if (s4.ep >= H4.lens.length - 1) stopPlay4();
+    }, 40);
+  };
+
+  document.getElementById('btnCheck4').onclick = () => {
+    const diff = Math.abs(s4.ep - H4.turn);
+    const note = document.getElementById('r4note');
+    if (diff <= 300) {
+      note.className = 'note good';
+      note.innerHTML = `<b>中了。</b>你选第 ${s4.ep + 1} 回合，真实拐点是第 ${H4.turn + 1} 回合（30 回合平均第一次超过 100 步）。<br>
+        在这之前它一直在 40 步上下打转，之后 1300 个回合里冲到 500 步。`;
+      mark('s5');
+      document.getElementById('m5state').textContent = '已通关';
+    } else {
+      note.className = 'note warn';
+      note.innerHTML = `<b>差 ${diff} 回合。</b>你选第 ${s4.ep + 1} 回合，真实拐点是第 ${H4.turn + 1} 回合。<br>
+        找法：拖动竖线，看下面的鸭子什么时候从「一会儿就倒」变成「站得住」。`;
+    }
+  };
+})();
+
+function stopPlay4() {
+  s4.playing = false;
+  clearInterval(s4.timer);
+  document.getElementById('btnPlay4').textContent = '播放训练';
+}
+
+async function renderS4(t) {
+  if (!H4) return;
+  const v = await ensureView('duck4', { dist: 0.42, azim: 0.95, elev: 0.20, targetZ: 0.08 });
+  if (!v) return;
+  const len = H4.lens[s4.ep] || 40;
+  const stable = Math.min(1, len / 500);
+  const wob = (1 - stable) * 0.32;
+  let tipX = Math.sin(t * 3.1) * wob;
+  let lift = 0;
+  if (stable < 0.38) {
+    const cyc = (t * 0.55) % 1;
+    if (cyc > 0.7) {
+      const p = (cyc - 0.7) / 0.3;
+      tipX = 0.05 + p * 1.1;
+      lift = -p * 0.02;
+    }
+  }
+  v.pose({ tipX });
+  v.render();
+}
+
+/* ── 第五关：两只鸭子按真实高度播放 ── */
+const s5a = { idx: 0, data: null };
+const s5b = { idx: 0, data: null };
+
+function resetS5Ducks() {
+  s5a.idx = 0; s5b.idx = 0;
+}
+
+async function renderS5() {
+  const va = await ensureView('duck5a', { dist: 0.40, azim: 0.95, elev: 0.18, targetZ: 0.075 });
+  const vb = await ensureView('duck5b', { dist: 0.40, azim: 0.95, elev: 0.18, targetZ: 0.075 });
+  const draw = (v, st, cap) => {
+    if (!v) return;
+    if (!st.data) {
+      v.pose({});
+      v.render();
+      document.getElementById(cap).textContent = '还没揭晓';
+      return;
+    }
+    const hs = st.data.height_cm;
+    const us = st.data.upright || [];
+    const i = Math.min(st.idx, hs.length - 1);
+    const u = us[i] ?? 1;
+    const tilt = Math.acos(Math.max(-1, Math.min(1, u)));   // 0 = 站直
+    v.pose({ tipY: -tilt * 1.05 });
+    v.render();
+    const done = st.idx >= hs.length - 1;
+    document.getElementById(cap).innerHTML =
+      `${Math.min(i + 1, hs.length)} 步` +
+      (done ? (u < 0.75 ? ' · <b style="color:#b8412f">倒了</b>' : ' · <b style="color:#1f7a60">站着</b>') : '');
+  };
+  draw(va, s5a, 'cap5a');
+  draw(vb, s5b, 'cap5b');
+}
+
+let s5Timer = null;
+function playBoth() {
+  s5a.idx = 0;
+  s5b.idx = 0;
+  clearInterval(s5Timer);
+  const maxLen = Math.max(s5a.data ? s5a.data.height_cm.length : 0, s5b.data ? s5b.data.height_cm.length : 0);
+  s5Timer = setInterval(() => {
+    s5a.idx = Math.min(s5a.idx + 1, s5a.data ? s5a.data.height_cm.length - 1 : 0);
+    s5b.idx = Math.min(s5b.idx + 1, s5b.data ? s5b.data.height_cm.length - 1 : 0);
+    if (s5a.idx >= maxLen - 1 && s5b.idx >= maxLen - 1) clearInterval(s5Timer);
+  }, 16);
+}
+
+/* ════════════════════════════════════════════════════════════
+   第五关：押注 + 两条真实轨迹
+   ════════════════════════════════════════════════════════════ */
+let TRACES = null, currentTrace = 'nopolicy', bet = null;
+const ANSWER = 40;
+
+async function loadTraces() {
+  if (!TRACES) TRACES = await (await fetch('./runs/eval_traces.json')).json();
+  return TRACES;
+}
+
+document.querySelectorAll('.bet').forEach((b) => {
+  b.onclick = () => {
+    bet = Number(b.dataset.v);
+    document.querySelectorAll('.bet').forEach((x) => x.classList.remove('picked', 'right', 'wrong'));
+    b.classList.add('picked');
+    document.getElementById('m6state').textContent = `押了 ${bet} 步`;
+    document.getElementById('traceNote').textContent = '好，点下面两个按钮揭晓。';
+  };
+});
+
+document.getElementById('btnDet').onclick = () => reveal('nopolicy');
+document.getElementById('btnSample').onclick = () => reveal('policy');
+
+async function reveal(which) {
+  await drawTrace(which);
+  const all = await loadTraces();
+  s5a.data = all.nopolicy;
+  s5b.data = all.policy;
+  playBoth();
+  const note = document.getElementById('traceNote');
+  if (which === 'policy') {
+    note.className = 'note good';
+    note.innerHTML = `<b>打开策略：500 步，站满 10 秒。</b>它干的事情只发生在一处 —— 每 20 毫秒看一眼 36 个数字，
+      给 14 个关节重新分配目标角。物理一点没变。`;
+    return;
+  }
+  if (bet === null) {
+    note.textContent = '还没押注。先在上面选一个。';
+    return;
+  }
+  const ok = Math.abs(ANSWER - bet) <= 50;
+  document.querySelectorAll('.bet').forEach((b) => {
+    const v = Number(b.dataset.v);
+    b.classList.remove('right', 'wrong');
+    if (v === bet) b.classList.add(ok ? 'right' : 'wrong');
+  });
+  note.className = 'note ' + (ok ? 'good' : 'warn');
+  note.innerHTML = ok
+    ? `<b>押对了：${ANSWER} 步就倒。</b>不到 1 秒。没有策略的时候，这套腿就是一堆会倒的连杆。`
+    : `<b>是 ${ANSWER} 步，你押了 ${bet}。</b>不到 1 秒就倒 —— 这就是「没有策略」的代价。`;
+  if (ok) mark('s6');
+}
+
+function clearTrace() {
+  const cv = document.getElementById('trace');
+  if (!cv.clientWidth) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#b8c0ca';
+  ctx.font = '13px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('先押一注，再点下面的按钮揭晓结果', cv.clientWidth / 2, cv.clientHeight / 2);
+}
+
+async function drawTrace(which) {
+  currentTrace = which;
+  const cv = document.getElementById('trace');
+  if (!cv.clientWidth) return;
+  let data;
+  try { data = (await loadTraces())[which]; } catch (e) { return; }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { l: 38, r: 12, t: 12, b: 22 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const X = (i) => pad.l + pw * (i / 500);
+  const Y = (cm) => pad.t + ph * (1 - cm / 14);
+
+  ctx.strokeStyle = '#eef1f5'; ctx.lineWidth = 1;
+  for (const gy of [0, 7, 14]) {
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(gy)); ctx.lineTo(w - pad.r, Y(gy)); ctx.stroke();
+    ctx.fillStyle = '#b8c0ca'; ctx.font = '9px -apple-system, sans-serif';
+    ctx.fillText(gy + 'cm', 4, Y(gy) + 3);
+  }
+
+  // 两条都画出来，方便直接对比；刚点的那条更粗
+  const all = await loadTraces();
+  const order = which === 'nopolicy' ? ['policy', 'nopolicy'] : ['nopolicy', 'policy'];
+  for (const k of order) {
+    const t2 = all[k];
+    if (!t2) continue;
+    const active = k === which;
+    ctx.strokeStyle = k === 'nopolicy' ? (active ? '#b8412f' : 'rgba(184,65,47,0.35)') : (active ? '#1f7a60' : 'rgba(31,122,96,0.35)');
+    ctx.lineWidth = active ? 2.2 : 1.4;
+    ctx.beginPath();
+    t2.height_cm.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+    ctx.stroke();
+    if (t2.steps < 500) {
+      const x = X(t2.steps - 1), y = Y(t2.height_cm[t2.height_cm.length - 1]);
+      ctx.fillStyle = '#b8412f';
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '10.5px -apple-system, sans-serif';
+      ctx.fillText('这里倒了', x - 54, y - 8);
+    }
+  }
+  const hs = data.height_cm;
+
+  document.getElementById('kSteps').textContent = data.steps + ' 步';
+  document.getElementById('kFall').textContent = data.steps >= 500 ? '没倒' : '倒了';
+  const mn = Math.min(...hs), mx = Math.max(...hs);
+  document.getElementById('kSwing').textContent = (mx - mn).toFixed(1) + ' cm';
+  document.getElementById('kSec').textContent = (data.steps * 0.02).toFixed(2) + ' s';
+
+  ctx.fillStyle = '#b8c0ca'; ctx.font = '9px -apple-system, sans-serif';
+  ctx.fillText('0', pad.l - 2, h - 5);
+  ctx.fillText('500 步（10 秒）', w - pad.r - 68, h - 5);
+}
+
+/* ════════════════════════════════════════════════════════════
+   侧视鸭子：一个可以摆姿势、会抖会躺的 2D 模型
+   ════════════════════════════════════════════════════════════ */
+function drawDuck(ctx, x, groundY, o = {}) {
+  const sc = o.scale ?? 1;
+  const crouch = o.crouch ?? 0;
+  const tilt = o.tilt ?? 0;
+  const shake = o.shake ?? 0;
+  const t = o.t ?? 0;
+  const col = o.color ?? '#f0b45a';
+  const dark = o.dark ?? '#dc9c2f';
+  const legCol = o.legCol ?? '#8a94a1';
+  const alpha = o.alpha ?? 1;
+  const rot = o.rot ?? 0;
+
+  ctx.save();
+  ctx.translate(x, groundY);
+  if (rot) ctx.rotate(rot);
+  ctx.scale(sc, sc);
+  ctx.globalAlpha = alpha;
+
+  const jx = shake ? Math.sin(t * 47) * shake : 0;
+  const jy = shake ? Math.cos(t * 61) * shake * 0.6 : 0;
+
+  const hipH = 64 - crouch * 34;
+  const hip = { x: jx, y: -hipH + jy };
+  const knee = { x: hip.x + 4 + crouch * 26, y: (hip.y - 8) * 0.5 + crouch * 4 };
+  const ankle = { x: 2, y: -10 };
+  const foot = { x: 14, y: 0 };
+
+  ctx.lineCap = 'round';
+
+  ctx.strokeStyle = '#c6cfd9';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(hip.x - 7, hip.y + 3);
+  ctx.lineTo(knee.x - 6, knee.y + 2);
+  ctx.lineTo(ankle.x - 4, ankle.y);
+  ctx.lineTo(foot.x - 5, foot.y - 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = legCol;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(hip.x, hip.y);
+  ctx.lineTo(knee.x, knee.y);
+  ctx.lineTo(ankle.x, ankle.y);
+  ctx.lineTo(foot.x, foot.y - 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(foot.x, foot.y - 2);
+  ctx.lineTo(foot.x + 12, foot.y - 2);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(hip.x, hip.y);
+  ctx.rotate(tilt);
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(6, -16, 26, 19, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.ellipse(2, -14, 15, 10, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(14, -26);
+  ctx.lineTo(26, -45);
+  ctx.lineTo(35, -39);
+  ctx.lineTo(23, -19);
+  ctx.closePath();
+  ctx.fill();
+
+  // 头：绕颈部转（俯仰），再按偏航左右压扁
+  ctx.save();
+  ctx.translate(26, -46);
+  ctx.rotate(o.headPitch || 0);
+  ctx.translate(-26, 46);
+  ctx.translate(32, -51);
+  ctx.scale(o.headSquash || 1, 1);
+  ctx.translate(-32, 51);
+
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(32, -51, 15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e8833a';
+  ctx.beginPath();
+  ctx.moveTo(44, -53);
+  ctx.lineTo(59, -47);
+  ctx.lineTo(44, -41);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#2b3742';
+  ctx.beginPath();
+  ctx.arc(38, -55, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+  ctx.restore();
+
+  // 把各关节换算成画布坐标（给红点用）
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  const toScreen = (lx, ly) => ({
+    x: x + sc * (lx * cs - ly * sn),
+    y: groundY + sc * (lx * sn + ly * cs),
+  });
+  const bodyPt = (bx, by) => ({
+    x: hip.x + bx * Math.cos(tilt) - by * Math.sin(tilt),
+    y: hip.y + bx * Math.sin(tilt) + by * Math.cos(tilt),
+  });
+  const neck = bodyPt(24, -34);
+  const hp = bodyPt(29, -66);
+  const hy = bodyPt(48, -50);
+  return {
+    hits: [
+      { id: 'hip_pitch', ...toScreen(hip.x + 8, hip.y - 2) },
+      { id: 'knee', ...toScreen(knee.x, knee.y) },
+      { id: 'ankle', ...toScreen(ankle.x, ankle.y) },
+      { id: 'neck_pitch', ...toScreen(neck.x, neck.y) },
+      { id: 'head_pitch', ...toScreen(hp.x, hp.y) },
+      { id: 'head_yaw', ...toScreen(hy.x, hy.y) },
+    ],
+  };
+}
+
+function fitDuckCanvas(cv) {
+  if (!cv || !cv.clientWidth) return null;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const ground = h - 16;
+  ctx.strokeStyle = '#e3e9ef';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(12, ground);
+  ctx.lineTo(w - 12, ground);
+  ctx.stroke();
+  return { ctx, w, h, ground };
+}
+
+/* ── 第一关：三维图鉴（可旋转、可拆解、可点选零件） ── */
+const JOINTS = [
+  { id: 'head_yaw', label: '头偏航', body: 'yaw_roll_motion', amp: 1.1, range: '±170°',
+    say: '转头看左右。它的头几乎能转到背后 —— 这是它最灵活的一个关节。' },
+  { id: 'head_pitch', label: '头俯仰', body: 'neck_pitch', amp: 0.85, range: '±90°',
+    say: '抬头、低头。它和脖子一起动，就能点头或者仰头看人。' },
+  { id: 'neck_pitch', label: '颈俯仰', body: 'neck', amp: 0.6, range: '−90°~60°',
+    say: '脖子前后摆。低头看地面、抬头看你 —— 这是它「看」的方式之一。' },
+  { id: 'hip_pitch', label: '髋俯仰', body: 'upper_leg_left', amp: 0.75, range: '±90°',
+    say: '大腿前后摆，迈步的主力。站直时它会故意前倾一点点，让重心落在脚掌上。' },
+  { id: 'knee', label: '膝', body: 'leg', amp: 0.95, range: '±90°',
+    say: '它没有膝盖骨，靠上下两段腿折叠。蹲下、起身全靠它 —— 等会儿你会看到它一直半蹲着。' },
+  { id: 'ankle', label: '踝', body: 'ankle_left', amp: 0.6, range: '±90°',
+    say: '脚踝。站不稳时最先动它：脚掌一转，整个人就被「扶」回来了。平衡主要靠这个关节。' },
+];
+
+const BODY_CN = {
+  trunk_base: '躯干', yaw2roll: '左髋转接件', hip_l: '左髋横滚件', upper_leg_left: '左大腿',
+  leg: '左小腿', ankle_left: '左脚掌', neck: '脖子', neck_pitch: '头部支架',
+  yaw_roll_motion: '头部转接件', jaw_soft: '头壳', bearing_roll: '右髋转接件',
+  hip_l_2: '右髋横滚件', upper_leg_right: '右大腿', leg_2: '右小腿', ankle_right: '右脚掌',
+};
+
+let A3 = null;
+
+async function initAnatomy3D() {
+  if (A3) return A3;
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/OrbitControls.js');
+  const { GLTFLoader } = await import('three/addons/GLTFLoader.js');
+
+  const canvas = document.getElementById('duck3d');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.002, 8);
+  camera.up.set(0, 0, 1);
+  camera.position.set(0.44, -0.60, 0.33);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.22;
+  controls.maxDistance = 2.2;
+  controls.maxPolarAngle = Math.PI * 0.52;
+  controls.target.set(0, 0, 0.12);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d3de, 1.25));
+  const key = new THREE.DirectionalLight(0xfff6e8, 2.4);
+  key.position.set(0.35, -0.45, 0.85);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.05;
+  key.shadow.camera.far = 3;
+  key.shadow.camera.left = -0.3; key.shadow.camera.right = 0.3;
+  key.shadow.camera.top = 0.3; key.shadow.camera.bottom = -0.3;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdfe9ff, 0.85);
+  fill.position.set(-0.6, 0.5, 0.35);
+  scene.add(fill);
+
+  const gltf = await new GLTFLoader().loadAsync('../assets/duck/duck.glb');
+  const root = gltf.scene;
+  scene.add(root);
+
+  const bodies = {};
+  const meshes = [];
+  root.traverse((o) => {
+    if (o.name && o.name.startsWith('body')) bodies[o.name.slice(4)] = o;
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      const parentName = o.parent && o.parent.name ? o.parent.name : '';
+      o.userData.body = parentName.startsWith('body') ? parentName.slice(4) : '';
+      if (o.material) {
+        o.material = o.material.clone();
+        o.userData.baseColor = o.material.color.clone();
+      }
+      meshes.push(o);
+    }
+  });
+
+  // 记录基准位姿 + 拆解方向
+  const CENTER = new THREE.Vector3(0, 0, 0.12);
+  const wp = new THREE.Vector3();
+  root.updateWorldMatrix(true, true);
+  for (const [name, b] of Object.entries(bodies)) {
+    b.userData.base = b.position.clone();
+    b.userData.baseQ = b.quaternion.clone();
+    b.getWorldPosition(wp);
+    const dir = wp.clone().sub(CENTER);
+    if (dir.length() < 1e-4) dir.set(0, 0, 0.2);
+    dir.normalize();
+    const inv = new THREE.Matrix4().copy(b.parent.matrixWorld).invert();
+    b.userData.dirLocal = dir.clone().transformDirection(inv);
+  }
+
+  // 取景
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const span = Math.max(size.length(), 0.1);
+  controls.target.copy(center);
+  camera.position.copy(center).add(new THREE.Vector3(0.55, -0.8, 0.42).normalize().multiplyScalar(span * 1.35));
+  camera.updateProjectionMatrix();
+  controls.update();
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  A3 = { THREE, renderer, scene, camera, controls, root, bodies, meshes, sel: null, demo: null, explode: 0 };
+  window.__A3 = A3;
+  return A3;
+}
+
+function applyExplode(k) {
+  if (!A3) return;
+  A3.explode = k;
+  for (const b of Object.values(A3.bodies)) {
+    b.position.copy(b.userData.base).addScaledVector(b.userData.dirLocal, k * 0.055);
+  }
+}
+
+function setHardwareButtonState(id = '') {
+  document.querySelectorAll('.hardware-part-button').forEach((button) => {
+    const active = button.dataset.hardwarePart === id;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function showHardwarePart(id) {
+  if (!A3) return;
+  const part = ANATOMY_HARDWARE.find((item) => item.id === id);
+  if (!part) return;
+  const names = new Set(part.geoms.map((geom) => `geom${geom}`));
+  for (const mesh of A3.meshes) {
+    if (!mesh.material?.emissive) continue;
+    mesh.material.emissive.setHex(names.has(mesh.name) ? 0x5a3a10 : 0x000000);
+    if (names.has(mesh.name)) mesh.material.emissiveIntensity = 1;
+  }
+  A3.sel = id;
+  A3.hardwarePart = id;
+  setHardwareButtonState(id);
+  const note = document.getElementById('partNote');
+  note.className = 'note hardware-part-note';
+  note.innerHTML = `<b>${part.title}</b>：${part.description}<br><a class="part-hardware-link" href="../hardware.html#${part.lesson}">继续拆「${part.title}」→</a>`;
+}
+
+(function buildHardwarePartButtons() {
+  const box = document.getElementById('hardwarePartButtons');
+  for (const part of ANATOMY_HARDWARE) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hardware-part-button';
+    button.dataset.hardwarePart = part.id;
+    button.textContent = part.short;
+    button.title = `${part.title}：${part.description}`;
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', async () => {
+      await initAnatomy3D();
+      showHardwarePart(part.id);
+    });
+    box.appendChild(button);
+  }
+})();
+
+function pickPart(ev) {
+  if (!A3) return;
+  const THREE = A3.THREE;
+  const canvas = document.getElementById('duck3d');
+  const r = canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(ndc, A3.camera);
+  const hits = ray.intersectObjects(A3.meshes, false);
+  const note = document.getElementById('partNote');
+  if (!hits.length) {
+    note.className = 'note';
+    note.innerHTML = '拖动旋转 · 滚轮缩放 · <b>点模型上任意一块</b>看它是哪个零件。拆开滑块拉回 0 就合回去。';
+    if (A3) A3.hardwarePart = null;
+    setHardwareButtonState();
+    return;
+  }
+  const mesh = hits[0].object;
+  const hardwareId = GEOM_TO_HARDWARE.get(mesh.name);
+  if (hardwareId) {
+    showHardwarePart(hardwareId);
+    return;
+  }
+  const bodyName = mesh.userData.body || '';
+  const cn = BODY_CN[bodyName] || bodyName;
+  A3.hardwarePart = null;
+  setHardwareButtonState();
+
+  // 高亮：把这一块提亮
+  for (const m of A3.meshes) if (m.material) m.material.emissive && m.material.emissive.setHex(0x000000);
+  if (mesh.material && mesh.material.emissive) {
+    mesh.material.emissive.setHex(0x5a3a10);
+    mesh.material.emissiveIntensity = 1;
+  }
+  A3.sel = bodyName;
+  note.className = 'note';
+  note.innerHTML = `这一块属于 <b>${cn}</b>。整台机器一共 70 个零件，拼成 16 段「骨骼」，14 个关节把它们连起来。`;
+}
+
+function render3D() {
+  if (!A3) return;
+  const now = performance.now() / 1000;
+
+  // 关节动作演示
+  if (A3.demo) {
+    const { body, amp, t0 } = A3.demo;
+    const e = (now - t0) % 2.2;
+    const w = Math.sin(Math.min(e / 1.1, 1) * Math.PI);
+    const b = A3.bodies[body];
+    if (b) {
+      b.quaternion.copy(b.userData.baseQ).multiply(
+        new A3.THREE.Quaternion().setFromAxisAngle(new A3.THREE.Vector3(0, 0, 1), amp * w)
+      );
+    }
+  }
+  A3.controls.update();
+  A3.renderer.render(A3.scene, A3.camera);
+}
+
+// 关节按钮
+(function buildJointButtons() {
+  const box = document.getElementById('jointbtns');
+  JOINTS.forEach((j) => {
+    const b = document.createElement('button');
+    b.textContent = j.label;
+    b.dataset.id = j.id;
+    b.onclick = async () => {
+      const a3 = await initAnatomy3D();
+      box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      a3.demo = { body: j.body, amp: j.amp, t0: performance.now() / 1000 };
+      const note = document.getElementById('jointNote');
+      note.className = 'note';
+      note.innerHTML = `<b>${j.label}</b>（能转 ${j.range}）：${j.say}`;
+      anatomySeen.add(j.id);
+      document.getElementById('m1state').textContent = `${anatomySeen.size} / 6`;
+      if (anatomySeen.size >= 6) mark('s1');
+    };
+    box.appendChild(b);
+  });
+})();
+
+const anatomySeen = new Set();
+
+// 交互绑定（只绑一次）
+(function bindAnatomy() {
+  const canvas = document.getElementById('duck3d');
+  let down = null;
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    down = null;
+    if (moved < 6) pickPart(e);
+  });
+  const ex = document.getElementById('explode');
+  ex.addEventListener('input', async () => {
+    await initAnatomy3D();
+    const k = Number(ex.value) / 100;
+    document.getElementById('explodev').textContent = ex.value + '%';
+    applyExplode(k);
+  });
+  document.getElementById('explode').addEventListener('dblclick', () => {
+    document.getElementById('explode').value = 0;
+    document.getElementById('explodev').textContent = '0%';
+    applyExplode(0);
+  });
+})();
+
+/* ════════════════════════════════════════════════════════════
+   共用的三维鸭子视图：模型只解析一次，各关卡各自一份 renderer
+   ════════════════════════════════════════════════════════════ */
+let D3 = null;
+
+async function loadDuck3D() {
+  if (!D3) {
+    const THREE = await import('three');
+    const { OrbitControls } = await import('three/addons/OrbitControls.js');
+    const { GLTFLoader } = await import('three/addons/GLTFLoader.js');
+    D3 = { THREE, OrbitControls, GLTFLoader, gltf: null, promise: null };
+    D3.promise = new GLTFLoader().loadAsync('../assets/duck/duck.glb');
+    D3.gltf = await D3.promise;
+  }
+  return D3;
+}
+
+async function makeDuckView(canvasId, opts = {}) {
+  const { THREE, OrbitControls, gltf } = await loadDuck3D();
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return null;
+  if (canvas.__view) return canvas.__view;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.002, 8);
+  camera.up.set(0, 0, 1);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.enablePan = false;
+  controls.minDistance = 0.22;
+  controls.maxDistance = 1.8;
+  controls.maxPolarAngle = Math.PI * 0.52;
+  controls.autoRotate = opts.autoRotate === true;
+  controls.autoRotateSpeed = 0.8;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d3de, 1.2));
+  const key = new THREE.DirectionalLight(0xfff6e8, 2.3);
+  key.position.set(0.3, -0.4, 0.8);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.05;
+  key.shadow.camera.far = 3;
+  key.shadow.camera.left = -0.3; key.shadow.camera.right = 0.3;
+  key.shadow.camera.top = 0.3; key.shadow.camera.bottom = -0.3;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdfe9ff, 0.8);
+  fill.position.set(-0.55, 0.45, 0.3);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.5);
+  rim.position.set(0.1, 0.6, 0.2);
+  scene.add(rim);
+
+  const root = gltf.scene.clone(true);
+  scene.add(root);
+
+  const bodies = {};
+  root.traverse((o) => {
+    if (o.name && o.name.startsWith('body')) bodies[o.name.slice(4)] = o;
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+  });
+  for (const b of Object.values(bodies)) {
+    b.userData.basePos = b.position.clone();
+    b.userData.baseQ = b.quaternion.clone();
+  }
+
+  // 取景：按模型尺寸和画布宽高比自动算距离，站着的鸭子不会切头
+  const box = new THREE.Box3().setFromObject(root);
+  const bsize = box.getSize(new THREE.Vector3());
+  const bcenter = box.getCenter(new THREE.Vector3());
+  const target = bcenter.clone();
+  controls.target.copy(target);
+
+  const az = opts.azim ?? 0.85;
+  const el = opts.elev ?? 0.30;
+  const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el));
+  function frame() {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    const aspect = w / h;
+    const fov = (camera.fov * Math.PI) / 180;
+    const needV = (bsize.z / 2) / Math.tan(fov / 2) * 1.22;           // 高度够
+    const needH = (bsize.y / 2) / (Math.tan(fov / 2) * aspect) * 1.22; // 宽度够
+    const dist = Math.max(needV, needH) + 0.04;
+    camera.position.copy(target).add(dir.clone().multiplyScalar(dist));
+    camera.updateProjectionMatrix();
+  }
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    frame();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  frame();
+
+  const qAxis = (axis, ang) => new THREE.Quaternion().setFromAxisAngle(axis, ang);
+  const AX = new THREE.Vector3(1, 0, 0);
+  const AY = new THREE.Vector3(0, 1, 0);
+  const AZ = new THREE.Vector3(0, 0, 1);
+
+  const view = {
+    THREE, renderer, scene, camera, controls, root, bodies,
+    // 整体姿态：tipX = 前后倒，tipY = 左右倒，lift = 抬高
+    pose({ tipX = 0, tipY = 0, lift = 0, shakeX = 0 } = {}) {
+      const t = bodies['trunk_base'];
+      if (!t) return;
+      // 绕「脚底」这个支点转，而不是绕躯干中心 —— 否则脚会飞起来
+      const q = qAxis(AY, tipY).multiply(qAxis(AX, tipX));
+      t.quaternion.copy(t.userData.baseQ).multiply(q);
+      const rel = t.userData.basePos.clone().applyQuaternion(q);
+      t.position.set(rel.x + shakeX, rel.y, rel.z + lift);
+    },
+    // 关节：绕局部 Z 轴转
+    joint(name, ang) {
+      const b = bodies[name];
+      if (!b) return;
+      b.quaternion.copy(b.userData.baseQ).multiply(qAxis(AZ, ang));
+    },
+    resetJoints() {
+      for (const b of Object.values(bodies)) {
+        b.quaternion.copy(b.userData.baseQ);
+        b.position.copy(b.userData.basePos);
+      }
+    },
+    render() {
+      controls.update();
+      renderer.render(scene, camera);
+    },
+  };
+  canvas.__view = view;
+  return view;
+}
+
+// 懒加载：同一块画布只建一次（缓存 promise，避免并发重复创建 WebGL 上下文）
+const viewPromises = {};
+function ensureView(id, opts) {
+  if (!viewPromises[id]) viewPromises[id] = makeDuckView(id, opts);
+  return viewPromises[id];
+}
+
+/* ── 第二关：摆姿势 ── */
+function poseIndex(hip, knee) {
+  return Math.floor(hip / 11) * 10 + Math.floor(knee / 14) + 1;
+}
+
+async function renderS2(t) {
+  const v = await ensureView('duck2', { dist: 0.50, azim: 0.95, elev: 0.20, targetZ: 0.085 });
+  if (!v) return;
+  const hip = Number(document.getElementById('hip2').value);
+  const knee = Number(document.getElementById('knee2').value);
+  const hipAng = -((hip - 26) * Math.PI) / 180;
+  const kneeAng = ((knee - 18) * Math.PI) / 180;
+  v.joint('upper_leg_left', hipAng);
+  v.joint('upper_leg_right', hipAng);
+  v.joint('leg', kneeAng);
+  v.joint('leg_2', kneeAng);
+  v.render();
+  document.getElementById('hipv').textContent = hip + '°';
+  document.getElementById('kneev').textContent = knee + '°';
+  const n = poseIndex(hip, knee);
+  document.getElementById('poseNote').innerHTML =
+    `现在这个姿势是第 <b>${n}</b> 行，总共 100 行（两个关节各切 10 档）。` +
+    (n > 1 ? ' 换个角度就是新的一行 —— 表里没记过的角度，它就没法查。' : '');
+}
+
+/* ── 第三关：它会学成什么样 ── */
+
+async function renderS3(t) {
+  const v = await ensureView('duck3', { dist: 0.54, azim: 0.95, elev: 0.24, targetZ: 0.095 });
+  if (!v) return;
+  if (behaviorKind === 'lie') {
+    v.pose({ tipY: -1.22 + Math.sin(t * 1.2) * 0.015, lift: -0.02 });
+  } else if (behaviorKind === 'shake') {
+    v.pose({ shakeX: Math.sin(t * 46) * 0.0045, tipX: 0.08 });
+  } else if (behaviorKind === 'lock') {
+    v.pose({});
+  } else {
+    v.pose({ tipX: Math.sin(t * 2.1) * 0.025 });
+  }
+  v.render();
+}
+
+let duckT0 = performance.now();
+function duckLoop(now) {
+  requestAnimationFrame(duckLoop);
+initAnatomy3D().catch((e) => console.error('3D 载入失败', e));
+  const t = (now - duckT0) / 1000;
+  if (cur === 1 && A3) render3D();
+  const cv2 = document.getElementById('duck2');
+  if (cv2 && cv2.offsetParent && cur === 3) renderS2(t);
+  const cv3 = document.getElementById('duck3');
+  if (cv3 && cv3.offsetParent && cur === 4) renderS3(t);
+  if (cur === 5) renderS4(t);
+  if (cur === 6) renderS5();
+}
+requestAnimationFrame(duckLoop);
+initAnatomy3D().catch((e) => console.error('3D 载入失败', e));
+
+/* ════════════════════════════════════════════════════════════
+   第七关：拆开看 —— 真实的策略网络，前向一次给你看
+   ════════════════════════════════════════════════════════════ */
+let NET = null;
+const OBS_BASE = [
+  // quat(4) + gyro(3) + 14 个关节角 + 14 个关节速度 + 高度
+  1, 0, 0, 0,
+  0, 0, 0,
+  0, -0.087266, -0.457924, -0.004940, 0.452984, 0.349066, 0.349066, 0, 0, 0, 0.087266, 0.457924, 0.004940, -0.452984,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0.12,
+];
+const OBS_NAMES = [
+  '姿态 w', '姿态 x', '姿态 y', '姿态 z',
+  '角速度 x', '角速度 y', '角速度 z',
+  '左髋偏航', '左髋横滚', '左髋俯仰', '左膝', '左踝', '颈俯仰', '头俯仰', '头偏航', '头横滚',
+  '右髋偏航', '右髋横滚', '右髋俯仰', '右膝', '右踝',
+  '左髋偏航速度', '左髋横滚速度', '左髋俯仰速度', '左膝速度', '左踝速度', '颈俯仰速度', '头俯仰速度', '头偏航速度', '头横滚速度',
+  '右髋偏航速度', '右髋横滚速度', '右髋俯仰速度', '右膝速度', '右踝速度',
+  '离地高度',
+];
+const ACT_NAMES = [
+  '左髋偏航', '左髋横滚', '左髋俯仰', '左膝', '左踝',
+  '颈俯仰', '头俯仰', '头偏航', '头横滚',
+  '右髋偏航', '右髋横滚', '右髋俯仰', '右膝', '右踝',
+];
+// 14 个输出 → 模型里对应的 body 节点
+const ACT_BODY = [
+  'yaw2roll', 'hip_l', 'upper_leg_left', 'leg', 'ankle_left',
+  'neck', 'neck_pitch', 'yaw_roll_motion', 'jaw_soft',
+  'bearing_roll', 'hip_l_2', 'upper_leg_right', 'leg_2', 'ankle_right',
+];
+
+async function loadNet() {
+  if (!NET) {
+    const res = await fetch('./runs/duck_policy.json');
+    if (!res.ok) throw new Error(`策略载入失败：${res.status}`);
+    NET = await res.json();
+  }
+  return NET;
+}
+
+function forwardNet(obs) {
+  const acts = [obs];
+  let h = obs;
+  for (const layer of NET.layers) {
+    const out = new Float64Array(layer.w.length);
+    for (let o = 0; o < layer.w.length; o++) {
+      const row = layer.w[o];
+      let acc = layer.b[o];
+      for (let i = 0; i < row.length; i++) acc += row[i] * h[i];
+      out[o] = Math.tanh(acc);
+    }
+    acts.push(out);
+    h = out;
+  }
+  const head = NET.action_head;
+  const a = new Float64Array(head.w.length);
+  for (let o = 0; o < head.w.length; o++) {
+    const row = head.w[o];
+    let acc = head.b[o];
+    for (let i = 0; i < row.length; i++) acc += row[i] * h[i];
+    a[o] = Math.max(-1, Math.min(1, acc));
+  }
+  acts.push(a);
+  return acts;
+}
+
+/* ── 观测输入 ── */
+let obsOverride = { tiltDeg: 0, kneeDeg: 0, heightCm: 12 };
+
+function buildObs() {
+  const o = OBS_BASE.slice();
+  const t = (obsOverride.tiltDeg * Math.PI) / 180;
+  o[1] = Math.sin(t / 2);           // 姿态 x
+  o[0] = Math.cos(t / 2);           // 姿态 w
+  o[10] = (obsOverride.kneeDeg * Math.PI) / 180;   // 左膝
+  o[35] = obsOverride.heightCm / 100;              // 高度
+  return o;
+}
+
+function renderObsList(obs) {
+  const box = document.getElementById('obsList');
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.innerHTML = obs.map((_, i) => {
+      const g = i < 4 ? '姿态' : i < 7 ? '转速' : i < 21 ? '关节角' : i < 35 ? '关节速度' : '高度';
+      return `<div class="obsrow"><span class="g">${g}</span><span class="n">${OBS_NAMES[i]}</span>
+        <span class="v" id="obsValue${i}">0.00</span><span class="bar"><i id="obsBar${i}"></i></span></div>`;
+    }).join('');
+  }
+  for (let i = 0; i < 36; i++) {
+    document.getElementById('obsValue' + i).textContent = obs[i].toFixed(2);
+    const pct = Math.min(100, Math.abs(obs[i]) * 100);
+    const el = document.getElementById('obsBar' + i);
+    el.style.width = pct + '%';
+    el.style.background = obs[i] >= 0 ? '#d98324' : '#4a7ba6';
+  }
+}
+
+function renderOutList(acts) {
+  const box = document.getElementById('outList');
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.innerHTML = Array.from(acts).map((_, i) => `<div class="outrow"><span class="n">${ACT_NAMES[i]}</span>
+      <span class="bar"><i id="actionBar${i}"></i></span><span class="v" id="actionValue${i}">0.00</span></div>`).join('');
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = acts[i];
+    const pct = Math.min(100, Math.abs(a) * 100);
+    const el = document.getElementById('actionBar' + i);
+    el.style.width = pct + '%';
+    el.style.background = a >= 0 ? '#d98324' : '#4a7ba6';
+    document.getElementById('actionValue' + i).textContent = a.toFixed(2);
+  }
+}
+
+/* ── 鸭子跟着输出动 ── */
+async function driveDuckNet(acts) {
+  const view = await ensureView('duckNet', { dist: 0.56, azim: 0.95, elev: 0.22, targetZ: 0.10 });
+  if (!view) return;
+  for (let i = 0; i < 14; i++) view.joint(ACT_BODY[i], acts[i] * 0.35);
+  view.render();
+}
+
+/* ── 四步课的状态：完成状态会保留，真实前向只由用户触发 ── */
+const netState = {
+  unlocked: 1,
+  calc: [false, false, false], calcDone: false,
+  tanhSeen: new Set(), tanhDone: false,
+  matrixDone: false, ran: false,
+  selectedNeuron: 0, latestActs: null,
+};
+
+function netStepDone(i) {
+  return [netState.calcDone, netState.tanhDone, netState.matrixDone, netState.ran][i - 1];
+}
+
+function syncNetProgress() {
+  const done = [1, 2, 3, 4].map(netStepDone);
+  const count = done.filter(Boolean).length;
+  const labels = [
+    netState.calcDone ? '已完成' : '待完成',
+    netState.tanhDone ? '已完成' : `已试 ${netState.tanhSeen.size} / 3`,
+    netState.matrixDone ? '已完成' : '还有 1 个小问题',
+    netState.ran ? '已运行' : '还没运行',
+  ];
+  for (let i = 1; i <= 4; i++) {
+    const card = document.getElementById('lessonStep' + i);
+    card.classList.toggle('locked', i > netState.unlocked);
+    card.classList.toggle('done', done[i - 1]);
+    card.classList.toggle('current', i === netState.unlocked && !done[i - 1]);
+    const state = document.getElementById('lessonState' + i);
+    state.textContent = labels[i - 1];
+    state.classList.toggle('ok', done[i - 1]);
+  }
+  document.getElementById('toLesson2').disabled = !netState.calcDone;
+  document.getElementById('toLesson3').disabled = !netState.tanhDone;
+  document.getElementById('toLesson4').disabled = !netState.matrixDone;
+  if (count === 4) mark('s7');
+  document.getElementById('m7state').textContent = passed.has('s7') ? '已通关' : `第 ${netState.unlocked} / 4 步 · ${count} 完成`;
+}
+
+function unlockLesson(n) {
+  netState.unlocked = Math.max(netState.unlocked, n);
+  syncNetProgress();
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById('lessonStep' + n).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+}
+
+/* ── 第一步：三个空逐项即时校验 ── */
+const CALC_EXPECTED = [1, -1, 0.5];
+const CALC_HINTS = [
+  '先只算乘法：2 的一半是多少？',
+  '任何数乘 1 都不变，负号也保留。',
+  '从左往右加：1 − 1 = 0，再加 0.5。',
+];
+
+function validateCalc(i) {
+  const input = document.getElementById('calcAnswer' + i);
+  const row = document.getElementById('calcRow' + i);
+  const feedback = document.getElementById('calcFeedback' + i);
+  const raw = input.value.trim();
+  const value = Number(raw);
+  const ok = raw !== '' && Number.isFinite(value) && Math.abs(value - CALC_EXPECTED[i - 1]) < 1e-9;
+  netState.calc[i - 1] = ok;
+  row.classList.toggle('ok', ok);
+  row.classList.toggle('bad', raw !== '' && !ok);
+  if (raw === '') input.removeAttribute('aria-invalid');
+  else input.setAttribute('aria-invalid', String(!ok));
+  feedback.textContent = ok
+    ? ['对了，2 × 0.5 = 1。', '对了，负号保留，所以是 −1。', '对了，1 − 1 + 0.5 = 0.5。这一整笔就算完了！'][i - 1]
+    : raw === '' ? CALC_HINTS[i - 1] : '还不对。慢一点，只看这一行的运算再试一次。';
+  document.querySelectorAll(`[data-calc="${i}"]`).forEach((b) => {
+    b.classList.toggle('picked', raw !== '' && Number(b.dataset.value) === value);
+  });
+  if (netState.calc.every(Boolean)) {
+    netState.calcDone = true;
+    const note = document.getElementById('sumNote');
+    note.className = 'note good';
+    note.innerHTML = '<strong>你算出了 z = 0.5。</strong>权重文件里保存的就是 w 和 b；输入 x 每次变化，就按同一方法重算。';
+  }
+  syncNetProgress();
+}
+
+document.querySelectorAll('[data-calc]').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.getElementById('calcAnswer' + b.dataset.calc).value = b.dataset.value;
+    validateCalc(Number(b.dataset.calc));
+  });
+});
+for (let i = 1; i <= 3; i++) {
+  document.getElementById('calcAnswer' + i).addEventListener('input', () => validateCalc(i));
+}
+
+/* ── 第二步：一个神经元、一个滑杆，看 tanh 的软压缩 ── */
+function drawTanhCurve() {
+  let d = '';
+  for (let z = -4; z <= 4.001; z += 0.1) {
+    const x = 45 + ((z + 4) / 8) * 295;
+    const y = 110 - Math.tanh(z) * 85;
+    d += `${d ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  document.getElementById('tanhPath').setAttribute('d', d);
+}
+
+function setTanh(z) {
+  z = Math.max(-4, Math.min(4, Number(z)));
+  const y = Math.tanh(z);
+  const slider = document.getElementById('tanhSlider');
+  slider.value = String(z);
+  document.getElementById('tanhInputValue').textContent = String(z);
+  document.getElementById('tanhSliderV').textContent = String(z);
+  document.getElementById('tanhOutputValue').textContent = y.toFixed(3);
+  const x = 45 + ((z + 4) / 8) * 295;
+  const py = 110 - y * 85;
+  const dot = document.getElementById('tanhDot');
+  dot.setAttribute('cx', String(x));
+  dot.setAttribute('cy', String(py));
+  const guide = document.getElementById('tanhGuide');
+  guide.setAttribute('x1', String(x)); guide.setAttribute('x2', String(x));
+  guide.setAttribute('y1', String(py)); guide.setAttribute('y2', '195');
+
+  if ([-4, 0, 4].includes(z)) netState.tanhSeen.add(String(z));
+  document.querySelectorAll('[data-tanh]').forEach((b) => {
+    b.classList.toggle('seen', netState.tanhSeen.has(b.dataset.tanh));
+  });
+  const note = document.getElementById('tanhNote');
+  note.className = 'note';
+  if (z === -4) note.innerHTML = `z = −4 很大（负方向），但 y = <strong>${y.toFixed(3)}</strong>：只是接近 −1，没有跑到 −4。`;
+  else if (z === 0) note.innerHTML = 'z = 0 时，y = <strong>0</strong>。中间不需要压，所以原样通过。';
+  else if (z === 4) note.innerHTML = `z = 4 很大，但 y = <strong>${y.toFixed(3)}</strong>：只是接近 1，永远不超过 1。`;
+  else note.innerHTML = `现在 z = ${z}，y = <strong>${y.toFixed(3)}</strong>。继续试 −4、0、4 三个位置。`;
+  if (netState.tanhSeen.size === 3) {
+    netState.tanhDone = true;
+    note.className = 'note good';
+    note.innerHTML = '<strong>三种都试过了：</strong>负数靠近 −1，0 还是 0，正数靠近 1。这就是“把数压到 −1～1”的意思。';
+  }
+  syncNetProgress();
+}
+
+document.getElementById('tanhSlider').addEventListener('input', (e) => setTanh(Number(e.target.value)));
+document.querySelectorAll('[data-tanh]').forEach((b) => b.addEventListener('click', () => setTanh(Number(b.dataset.tanh))));
+
+/* ── 第三步：只问一个数量，真实细节默认折叠 ── */
+document.getElementById('matrixAnswer').addEventListener('input', (e) => {
+  const raw = e.target.value.trim();
+  const value = Number(raw);
+  const feedback = document.getElementById('matrixFeedback');
+  const ok = raw !== '' && value === 2304;
+  if (raw === '') e.target.removeAttribute('aria-invalid');
+  else e.target.setAttribute('aria-invalid', String(!ok));
+  if (ok) {
+    netState.matrixDone = true;
+    feedback.textContent = '对，2304 个。每个都只是一个 w，没有新的魔法。';
+    feedback.style.color = 'var(--good)';
+  } else {
+    feedback.textContent = raw === '' ? '就是 64 个 36 相加。' : '还差一点：先算 60 × 36 = 2160，再加 4 × 36 = 144。';
+    feedback.style.color = raw === '' ? 'var(--ink-faint)' : 'var(--bad)';
+  }
+  syncNetProgress();
+});
+
+function heatColor(v, scale = 1) {
+  const a = 0.12 + Math.min(1, Math.abs(v) / scale) * 0.88;
+  return v >= 0 ? `rgba(217,131,36,${a})` : `rgba(74,123,166,${a})`;
+}
+
+function renderHeat(acts) {
+  const box = document.getElementById('heat1');
+  const h1 = acts[1];
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.innerHTML = Array.from({ length: 64 }, (_, i) =>
+      `<button type="button" class="cell" data-i="${i}" title="查看第 ${i} 个神经元的权重" aria-label="查看第 ${i} 个神经元"></button>`).join('');
+    box.addEventListener('click', (e) => {
+      const c = e.target.closest('.cell');
+      if (c) showMath(Number(c.dataset.i));
+    });
+  }
+  for (let i = 0; i < 64; i++) {
+    const cell = box.children[i];
+    cell.style.background = heatColor(h1[i]);
+    cell.style.borderColor = i === netState.selectedNeuron ? '#18222d' : 'var(--line)';
+    cell.title = `第 ${i} 个神经元：输出 ${h1[i].toFixed(3)}；点击查看权重`;
+  }
+}
+
+function renderWeightHeat(j) {
+  const row = NET.layers[0].w[j];
+  const box = document.getElementById('weightHeat');
+  box.innerHTML = row.map((w, i) => `<span class="cell" style="background:${heatColor(w, 1.5)}" title="w${i} = ${w.toFixed(4)}：${OBS_NAMES[i]}"></span>`).join('');
+  document.getElementById('weightNeuron').textContent = String(j);
+}
+
+function showMath(j) {
+  netState.selectedNeuron = j;
+  const obs = buildObs();
+  const acts = netState.latestActs || forwardNet(obs);
+  const layer = NET.layers[0];
+  const row = layer.w[j];
+  const b = layer.b[j];
+  const all = row.map((w, i) => ({ w, x: obs[i], prod: w * obs[i], i }));
+  const top = all.slice().sort((a, b2) => Math.abs(b2.prod) - Math.abs(a.prod)).slice(0, 5);
+  const chosen = new Set(top.map((p) => p.i));
+  const rest = all.reduce((sum, p) => sum + (chosen.has(p.i) ? 0 : p.prod), 0);
+  const total = b + all.reduce((sum, p) => sum + p.prod, 0);
+  const lines = top.map((p) => `  ${p.w >= 0 ? '+' : ''}${p.w.toFixed(3)} × ${OBS_NAMES[p.i]}(${p.x.toFixed(2)}) = ${p.prod.toFixed(3)}`);
+  const note = document.getElementById('mathNote');
+  note.className = 'note';
+  note.innerHTML = `<b>第 ${j} 个神经元仍然只是第一步那笔计算：</b><br>` +
+    `<span style="font-family:var(--mono);font-size:11px;line-height:1.8;white-space:pre-wrap;">贡献最大的 5 项：\n${lines.join('\n')}\n其余 31 项合计 ${rest.toFixed(3)}；偏置 b = ${b.toFixed(3)}\n全部相加：z = ${total.toFixed(3)}\ntanh(z) = ${Math.tanh(total).toFixed(3)}</span>`;
+  renderHeat(acts);
+  renderWeightHeat(j);
+}
+
+async function renderRealDetails() {
+  await loadNet();
+  const acts = forwardNet(buildObs());
+  netState.latestActs = acts;
+  renderHeat(acts);
+  showMath(netState.selectedNeuron);
+}
+
+document.getElementById('netDetails').addEventListener('toggle', (e) => {
+  if (!e.target.open) return;
+  renderRealDetails().catch((err) => {
+    document.getElementById('mathNote').textContent = '真实权重暂时没能载入，请通过本地 HTTP 服务打开课程后重试。';
+    console.error(err);
+  });
+});
+
+/* ── 第四步：只有用户点击后才运行真实前向 ── */
+async function renderNet() {
+  const status = document.getElementById('netStatus');
+  status.className = 'demo-status';
+  status.textContent = '正在读取真实权重并计算…';
+  try {
+    await loadNet();
+    const obs = buildObs();
+    const acts = forwardNet(obs);
+    netState.latestActs = acts;
+    renderObsList(obs);
+    renderOutList(acts[3]);
+    await driveDuckNet(acts[3]);
+    netState.ran = true;
+    status.className = 'demo-status ok';
+    status.textContent = '完成：36 个输入已经过两层各 64 个神经元，得到右边 14 个动作。改滑块会立即重算。';
+    if (document.getElementById('netDetails').open) await renderRealDetails();
+    syncNetProgress();
+  } catch (err) {
+    status.className = 'demo-status bad';
+    status.textContent = '没能载入真实策略。请通过本地 HTTP 服务打开课程，再点一次运行。';
+    console.error(err);
+  }
+}
+
+/* ── 事件绑定 ── */
+(function bindNet() {
+  document.getElementById('toLesson2').onclick = () => unlockLesson(2);
+  document.getElementById('toLesson3').onclick = () => unlockLesson(3);
+  document.getElementById('toLesson4').onclick = () => unlockLesson(4);
+  document.getElementById('btnRunNet').onclick = renderNet;
+  const t = document.getElementById('tiltX');
+  const k = document.getElementById('kneeL');
+  const h = document.getElementById('hgt');
+  const on = () => {
+    obsOverride.tiltDeg = Number(t.value);
+    obsOverride.kneeDeg = Number(k.value);
+    obsOverride.heightCm = Number(h.value);
+    document.getElementById('tiltXv').textContent = t.value + '°';
+    document.getElementById('kneeLv').textContent = k.value + '°';
+    document.getElementById('hgtv').textContent = h.value + ' cm';
+    if (netState.ran) renderNet();
+    else {
+      const status = document.getElementById('netStatus');
+      status.className = 'demo-status';
+      status.textContent = '输入已改好。点“用真权重运行一次”看结果。';
+    }
+  };
+  [t, k, h].forEach((el) => el.addEventListener('input', on));
+  drawTanhCurve();
+  setTanh(0.5);
+  syncNetProgress();
+})();
+
+/* ════════════════════════════════════════════════════════════
+   第八关的通关判定（物理代码在下面）
+   ════════════════════════════════════════════════════════════ */
+setInterval(() => {
+  if (cur !== 8) return;
+  const s = window.__standBest || 0;
+  const pct = Math.min(100, (s / 10) * 100);
+  const fill = document.getElementById('tlFill');
+  if (fill) fill.style.width = pct + '%';
+  const st = document.getElementById('m8state');
+  if (st) {
+    st.textContent = s >= 10 ? '已通关 10 秒' : `最长 ${s.toFixed(1)} / 10 秒`;
+    if (s >= 10) mark('s8');
+  }
+}, 250);
+
+/* ════════════════════════════════════════════════════════════
+   第八关：真策略 + 真物理
+   ════════════════════════════════════════════════════════════ */
+let duckInit = false;
+let policyOn = true;
+let standingSteps = 0;
+let pokeTimer = 0;
+
+async function initDuck() {
+  if (duckInit) return;
+  duckInit = true;
+  const loadTitle = document.getElementById('loadTitle');
+  const loadFill = document.getElementById('loadFill');
+  const overlay = document.getElementById('loading');
+
+  try {
+    const THREE = await import('three');
+    const { OrbitControls } = await import('three/addons/OrbitControls.js');
+    const loadMujoco = (await import('../vendor/mujoco/mujoco.js')).default;
+    const { buildMujocoScene, updateBodyTransforms } = await import('../js/mjcfScene.js');
+
+    loadTitle.textContent = '启动物理引擎…';
+    loadFill.style.width = '8%';
+    const mujoco = await loadMujoco({
+      locateFile: (p) => (p.endsWith('.wasm') ? '../vendor/mujoco/mujoco.wasm' : p),
+    });
+
+    loadTitle.textContent = '载入模型资产（24 MB）…';
+    loadFill.style.width = '25%';
+    try { mujoco.FS.mkdir('/working'); } catch (e) {}
+    try { mujoco.FS.mount(mujoco.MEMFS, { root: '.' }, '/working'); } catch (e) {}
+    try { mujoco.FS.mkdir('/working/assets'); } catch (e) {}
+
+    const base = '../assets/mjcf/microduck/';
+    const manifest = await (await fetch(base + 'manifest.json')).json();
+    const tasks = [
+      ...manifest.xml.map((f) => ({ p: f, u: base + f, bin: false })),
+      ...manifest.meshes.map((m) => ({ p: 'assets/' + m, u: base + 'assets/' + m, bin: true })),
+    ];
+    let done = 0;
+    await Promise.all(tasks.map(async (t) => {
+      const res = await fetch(t.u);
+      if (t.bin) mujoco.FS.writeFile('/working/' + t.p, new Uint8Array(await res.arrayBuffer()));
+      else mujoco.FS.writeFile('/working/' + t.p, await res.text());
+      done += 1;
+      loadFill.style.width = (25 + (done / tasks.length) * 55) + '%';
+    }));
+
+    loadTitle.textContent = '载入训练好的策略…';
+    loadFill.style.width = '85%';
+    const net = await (await fetch('./runs/duck_policy.json')).json();
+
+    // 模型
+    const model = mujoco.MjModel.mj_loadXML('/working/scene.xml');
+    const data = new mujoco.MjData(model);
+    let standKey = 0;
+    for (let k = 0; k < model.nkey; k++) {
+      const nm = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_KEY.value, k);
+      if (nm && nm.toUpperCase() === 'STAND') standKey = k;
+    }
+    mujoco.mj_resetDataKeyframe(model, data, standKey);
+    mujoco.mj_forward(model, data);
+
+    const nominal = Array.from(model.key_ctrl).slice(standKey * model.nu, standKey * model.nu + model.nu);
+
+    // 关节点索引（与 Python 环境完全一致）
+    const hingeJoints = [];
+    for (let j = 1; j < model.njnt; j++) {
+      if (model.jnt_type[j] === mujoco.mjtJoint.mjJNT_HINGE.value) hingeJoints.push(j);
+    }
+    const qposAdr = hingeJoints.map((j) => model.jnt_qposadr[j]);
+    const dofAdr = hingeJoints.map((j) => model.jnt_dofadr[j]);
+    const trunk = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY.value, 'trunk_base');
+
+    // three.js
+    const canvas = document.getElementById('duckCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.004, 20);
+    camera.up.set(0, 0, 1);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.09;
+    controls.minDistance = 0.18;
+    controls.maxDistance = 1.6;
+    controls.maxPolarAngle = Math.PI * 0.495;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d3de, 1.15));
+    const key = new THREE.DirectionalLight(0xfff6e8, 2.6);
+    key.position.set(0.45, -0.55, 0.95);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 0.05;
+    key.shadow.camera.far = 4;
+    key.shadow.camera.left = -0.35;
+    key.shadow.camera.right = 0.35;
+    key.shadow.camera.top = 0.35;
+    key.shadow.camera.bottom = -0.35;
+    key.shadow.bias = -0.0004;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xdfe9ff, 0.9);
+    fill.position.set(-0.7, 0.6, 0.5);
+    scene.add(fill);
+
+    const built = buildMujocoScene(mujoco, model, { groundSize: 3, groundRepeat: 22 });
+    scene.add(built.root);
+
+    // 取景
+    camera.position.set(0.40, -0.51, 0.30);
+    controls.target.set(0, 0, 0.10);
+    controls.update();
+
+    function resize() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(canvas);
+    resize();
+
+    // 采样用的正态噪声（固定种子，同一台机器每次看到的一样）
+    const std = (net.log_std || []).map((v) => Math.exp(v));
+    let seed = 20261023;
+    function randn() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const u1 = Math.max(seed / 4294967296, 1e-7);
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const u2 = seed / 4294967296;
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    }
+
+    // 策略前向：36 → 64 → 64 → 14，再按训练时的分布采样
+    function policy(obs, sample = true) {
+      let h = obs;
+      for (const layer of net.layers) {
+        const out = new Float64Array(layer.w.length);
+        for (let o = 0; o < layer.w.length; o++) {
+          const row = layer.w[o];
+          let acc = layer.b[o];
+          for (let i = 0; i < row.length; i++) acc += row[i] * h[i];
+          out[o] = Math.tanh(acc);
+        }
+        h = out;
+      }
+      const a = new Float64Array(net.act_dim);
+      for (let o = 0; o < net.act_dim; o++) {
+        const row = net.action_head.w[o];
+        let acc = net.action_head.b[o];
+        for (let i = 0; i < row.length; i++) acc += row[i] * h[i];
+        const noise = sample && std.length ? std[o] * randn() : 0;
+        a[o] = Math.max(-1, Math.min(1, acc + noise));
+      }
+      return a;
+    }
+
+    function buildObs() {
+      const o = new Float64Array(36);
+      o[0] = data.qpos[3]; o[1] = data.qpos[4]; o[2] = data.qpos[5]; o[3] = data.qpos[6];
+      o[4] = data.qvel[3]; o[5] = data.qvel[4]; o[6] = data.qvel[5];
+      for (let i = 0; i < 14; i++) o[7 + i] = data.qpos[qposAdr[i]];
+      for (let i = 0; i < 14; i++) o[21 + i] = data.qvel[dofAdr[i]];
+      o[35] = data.qpos[2];
+      return o;
+    }
+
+    function resetDuck() {
+      mujoco.mj_resetDataKeyframe(model, data, standKey);
+      mujoco.mj_forward(model, data);
+      standingSteps = 0;
+      pokeTimer = 0;
+      simTime = 0;
+      acc = 0;
+      fallTimer = 0;
+      updateBodyTransforms({ model, data, bodies: built.bodies });
+    }
+
+    const CTRL_DT = 0.02, SKIP = 10, SCALE = 0.35;
+    let acc = 0, last = 0, simTime = 0, fallTimer = 0;
+
+    function controlStep() {
+      if (policyOn) {
+        const a = policy(buildObs());
+        window.__acts = window.__acts || [];
+        if (window.__acts.length < 60) window.__acts.push([+a[0].toFixed(3), +a[3].toFixed(3), +Math.max(...a.map(Math.abs)).toFixed(3)]);
+        for (let i = 0; i < model.nu; i++) data.ctrl[i] = nominal[i] + a[i] * SCALE;
+      } else {
+        for (let i = 0; i < model.nu; i++) data.ctrl[i] = nominal[i];
+      }
+
+      if (pokeTimer > 0) {
+        pokeTimer -= CTRL_DT;
+        data.xfrc_applied[6] += 1.6;   // body1 的 x 方向推力
+        data.xfrc_applied[7] += 0.4;
+      }
+
+      for (let s = 0; s < SKIP; s++) mujoco.mj_step(model, data);
+      data.xfrc_applied.fill(0);
+
+      simTime += CTRL_DT;
+      // 与训练环境一致：躯干局部 z 轴的世界投影低于 cos(45°)，或高度低于 6cm，都算摔倒。
+      const upright = data.xmat[trunk * 9 + 8];
+      const h = data.qpos[2];
+      const alive = upright >= Math.cos(Math.PI / 4) && h >= 0.06;
+      if (alive) standingSteps += 1;
+      else standingSteps = 0;
+
+      // 真倒了就自动扶起来，免得停在躺着的画面上
+      if (!alive) {
+        fallTimer += CTRL_DT;
+        if (fallTimer > 1.2) { fallTimer = 0; resetDuck(); }
+      } else {
+        fallTimer = 0;
+      }
+
+      document.getElementById('cHeight').innerHTML = `高度 <b>${(data.qpos[2] * 100).toFixed(1)} cm</b>`;
+      const upEl = document.getElementById('cUpright');
+      upEl.innerHTML = `状态 <b>${alive ? '站着' : '倒了'}</b>`;
+      upEl.className = 'chip ' + (alive ? 'good' : 'bad');
+      document.getElementById('cTime').innerHTML = `已站 <b>${(standingSteps * 0.02).toFixed(1)} s</b>`;
+      window.__standSec = standingSteps * 0.02;
+      window.__standBest = Math.max(window.__standBest || 0, window.__standSec);
+    }
+
+    function loop(now) {
+      requestAnimationFrame(loop);
+      // 离开本关或切到后台后不再推进物理，回来时也不会补算一大段离屏时间。
+      const active = cur === 8 && !document.hidden && reader.hidden;
+      const dt = active && last ? Math.max(0, Math.min((now - last) / 1000, 0.05)) : 0;
+      last = now;
+      if (active) {
+        acc = Math.min(acc + dt, 0.2);
+        let guard = 0;
+        while (acc >= CTRL_DT && guard < 6) {
+          controlStep();
+          acc -= CTRL_DT;
+          guard += 1;
+        }
+        updateBodyTransforms({ model, data, bodies: built.bodies });
+        controls.update();
+        renderer.render(scene, camera);
+      } else {
+        acc = 0;
+      }
+    }
+    requestAnimationFrame(loop);
+
+    window.__traj = (n) => {
+      resetDuck();
+      const out = [Array.from(data.qpos).map((v) => Number(v.toFixed(6)))];
+      for (let i = 0; i < n; i++) {
+        controlStep();
+        out.push(Array.from(data.qpos).map((v) => Number(v.toFixed(6))));
+      }
+      return { timestep: model.opt.timestep, nu: model.nu, qpos: out };
+    };
+
+    document.getElementById('btnPolicy').onclick = (e) => {
+      policyOn = !policyOn;
+      resetDuck();   // 每次切换都先回到同一个站立初始姿态，对比才干净
+      e.target.textContent = policyOn ? '关掉策略，看它倒' : '打开策略，看它站';
+      e.target.classList.toggle('primary', policyOn);
+      document.getElementById('cPolicy').innerHTML = `策略 <b>${policyOn ? '开' : '关'}</b>`;
+    };
+    document.getElementById('btnPoke').onclick = () => { pokeTimer = 0.12; };
+    document.getElementById('btnReset').onclick = () => resetDuck();
+
+    loadFill.style.width = '100%';
+    loadTitle.textContent = '就绪';
+    setTimeout(() => overlay.classList.add('hide'), 260);
+  } catch (err) {
+    loadTitle.textContent = '载入失败';
+    loadFill.style.background = '#b8412f';
+    console.error(err);
+  }
+}
+
+</script>
+</body>
+</html>
