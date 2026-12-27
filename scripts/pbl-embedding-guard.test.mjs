@@ -1,7 +1,7 @@
 // PBL 向量索引与查询一致性守护
 // node scripts/pbl-embedding-guard.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -112,7 +112,17 @@ test('local-hash-v1 索引仍允许离线查询', async () => {
 });
 
 // ─── 大学层分片：覆盖度、按需加载、一致性校验 ───
-const uniFile = JSON.parse(read('data/pbl/node-embeddings-university.json'));
+const uniManifest = JSON.parse(read('data/pbl/node-embeddings-university.json'));
+const uniShards = (uniManifest.shards || []).map(s => ({
+  file: s.file,
+  meta: JSON.parse(read(`data/pbl/${s.file}`)),
+}));
+const uniFile = {
+  ...uniManifest,
+  nodes: uniManifest.shards?.length
+    ? uniShards.flatMap(s => s.meta.nodes || [])
+    : (uniManifest.nodes || []),
+};
 const uniMap = new Map((uniFile.nodes || []).map(({ id, e }) => [id, e]));
 
 function stubBuilder(shard, status = 200) {
@@ -148,6 +158,23 @@ test('大学层分片元数据与主索引一致，且覆盖全部大学候选�
   assert.equal(uniFile.textVersion, embFile.textVersion);
   assert.equal(uniFile.count, uniMap.size);
   assert.ok(uniMap.size > 7000, `count=${uniMap.size}`);
+  // Cloudflare Pages 单文件上限 25 MiB：大学层索引必须走分片清单，且每片都要低于上限
+  assert.ok(Array.isArray(uniManifest.shards) && uniManifest.shards.length > 0, '大学层索引缺少 shards 清单');
+  assert.equal(uniManifest.shardCount, uniManifest.shards.length);
+  assert.equal(uniManifest.nodes.length, 0, '清单文件不应内联向量');
+  assert.ok((statSync(resolve(root, 'data/pbl/node-embeddings-university.json')).size) < 1024 * 1024);
+  for (const s of uniShards) {
+    const bytes = statSync(resolve(root, 'data/pbl', s.file)).size;
+    assert.ok(bytes < 25 * 1024 * 1024, `${s.file} ${(bytes / 1048576).toFixed(2)}MB 超过 Pages 25MiB 上限`);
+    assert.equal(s.meta.scope, 'university');
+    assert.equal(s.meta.model, embFile.model);
+    assert.equal(s.meta.dim, embFile.dim);
+    assert.equal(s.meta.textVersion, embFile.textVersion);
+    assert.equal(s.meta.shardCount, uniShards.length);
+    assert.equal(s.meta.count, (s.meta.nodes || []).length);
+  }
+  const shardCount = uniShards.reduce((n, s) => n + s.meta.nodes.length, 0);
+  assert.equal(shardCount, uniMap.size);
   for (const { id, e } of uniFile.nodes) {
     assert.equal(e.length, PBL_EMBED_DIM, id);
     assert.ok(e.every(Number.isFinite), id);
@@ -292,6 +319,76 @@ test('仅大学池触发分片加载，模型/维度/范围不符时整片跳过
   const missing = stubBuilder(goodShard, 404);
   await missing.sb._loadPBLEmbeddings({ university: true });
   assert.equal(missing.sb.pblEmbeddingsMap.size, 0, '分片缺失时只跳过分片，不破坏主索引');
+});
+
+test('大学层分片清单：逐片加载合并，任一片缺失或元数据不符则整片放弃', async () => {
+  const ids = uniFile.nodes.slice(0, 6).map(n => n.id);
+  const vec = i => new Array(PBL_EMBED_DIM).fill(0.05 + i * 0.01);
+  const manifest = {
+    version: 3, scope: 'university', model: PBL_EMBED_MODEL, dim: PBL_EMBED_DIM,
+    count: 6, textVersion: embFile.textVersion, nodes: [], shardCount: 2,
+    shards: [
+      { file: 'node-embeddings-university-1.json', count: 3 },
+      { file: 'node-embeddings-university-2.json', count: 3 },
+    ],
+  };
+  const shardA = {
+    scope: 'university', model: PBL_EMBED_MODEL, dim: PBL_EMBED_DIM, shard: 1, shardCount: 2, count: 3,
+    nodes: ids.slice(0, 3).map((id, i) => ({ id, e: vec(i) })),
+  };
+  const shardB = {
+    ...shardA, shard: 2,
+    nodes: ids.slice(3).map((id, i) => ({ id, e: vec(i + 3) })),
+  };
+  const build = (override = {}) => {
+    const calls = [];
+    const local = async (uri) => {
+      const u = String(uri);
+      calls.push(u);
+      if (/node-embeddings-university-\d+\.json$/.test(u)) {
+        const idx = /-(\d+)\.json$/.exec(u)[1];
+        if (override.missingShard === Number(idx)) return new Response('', { status: 404 });
+        const payload = override.badShard === Number(idx)
+          ? { ...(idx === '1' ? shardA : shardB), ...override.badPayload }
+          : (idx === '1' ? shardA : shardB);
+        return new Response(JSON.stringify(payload));
+      }
+      if (u.includes('node-embeddings-university.json')) return new Response(JSON.stringify(manifest));
+      return new Response(read('data/pbl/node-embeddings.json'));
+    };
+    const w = {};
+    new Function('window', 'fetch', 'localStorage', 'console', read('assets/scripts/pbl-path.js'))(
+      w, local, { getItem: () => null, setItem() {} }, quiet,
+    );
+    const sb = w.PBLPathBuilder;
+    sb._embeddingsLoaded = true;
+    sb._universityEmbeddingsLoaded = false;
+    sb.pblEmbeddingsMap = new Map();
+    sb.pblEmbedModel = PBL_EMBED_MODEL;
+    sb.pblEmbedDim = PBL_EMBED_DIM;
+    return { sb, calls };
+  };
+
+  const ok = build();
+  await ok.sb._loadPBLEmbeddings({ university: true });
+  assert.deepEqual([...ok.sb.pblEmbeddingsMap.keys()], ids, '两个分片应合并进同一向量表');
+  assert.equal(ok.calls.filter(u => /node-embeddings-university-\d+\.json$/.test(u)).length, 2);
+  await ok.sb._loadPBLEmbeddings({ university: true });
+  assert.equal(ok.calls.filter(u => /node-embeddings-university-\d+\.json$/.test(u)).length, 2, '分片只加载一次');
+
+  const missing = build({ missingShard: 2 });
+  await missing.sb._loadPBLEmbeddings({ university: true });
+  assert.equal(missing.sb.pblEmbeddingsMap.size, 0, '缺片时不得只合并前一片（避免半套向量）');
+
+  for (const badPayload of [
+    { model: 'openai/text-embedding-3-small' },
+    { dim: PBL_EMBED_DIM * 2 },
+    { scope: 'k12' },
+  ]) {
+    const bad = build({ badShard: 2, badPayload });
+    await bad.sb._loadPBLEmbeddings({ university: true });
+    assert.equal(bad.sb.pblEmbeddingsMap.size, 0, JSON.stringify(badPayload));
+  }
 });
 
 test('大学池的向量召回能用分片向量打分', async () => {

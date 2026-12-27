@@ -37,7 +37,12 @@ const hasFlag = name => args.includes(`--${name}`);
 const getArg = (name, fallback = '') => {
   const hit = args.find(a => a === `--${name}` || a.startsWith(`--${name}=`));
   if (!hit) return fallback;
-  return hit.includes('=') ? hit.split('=').slice(1).join('=') : '';
+  if (hit.includes('=')) return hit.split('=').slice(1).join('=');
+  // 支持 `--out /path` 空格写法；此前只认 `--out=`，空格写法会静默拿到空串
+  const idx = args.indexOf(hit);
+  const next = args[idx + 1];
+  if (next !== undefined && !next.startsWith('--')) return next;
+  return fallback;
 };
 const dryRun = hasFlag('dry-run');
 const useLocal = hasFlag('local');
@@ -273,11 +278,66 @@ async function main() {
     nodes: built,
   };
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  const tmpPath = `${outPath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmpPath, JSON.stringify(out));
-  fs.renameSync(tmpPath, outPath);
-  const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2);
-  console.log(`✅ wrote ${outPath} (${built.length} nodes, model=${usedModel}, dim=${PBL_EMBED_DIM}, ${mb} MB)`);
+  const payload = JSON.stringify(out);
+  // Cloudflare Pages 单文件上限 25 MiB：大学层索引（26MB+）直接发布会让整次 Pages 部署失败，
+  // 线上静默停在旧版本。超过阈值时拆成多个分片，outPath 只保留元数据 + shards 清单。
+  const SINGLE_FILE_LIMIT = 20 * 1024 * 1024;
+  const SHARD_BUDGET = 16 * 1024 * 1024;
+  if (Buffer.byteLength(payload) > SINGLE_FILE_LIMIT) {
+    const dir = path.dirname(outPath);
+    const base = path.basename(outPath).replace(/\.json$/, '');
+    const chunks = [];
+    let cur = [];
+    let curBytes = 0;
+    for (const node of built) {
+      const nb = Buffer.byteLength(JSON.stringify(node)) + 1;
+      if (cur.length && curBytes + nb > SHARD_BUDGET) {
+        chunks.push(cur);
+        cur = [];
+        curBytes = 0;
+      }
+      cur.push(node);
+      curBytes += nb;
+    }
+    if (cur.length) chunks.push(cur);
+    // 清掉上一次构建可能留下的旧分片，避免残留文件继续被发布
+    for (const f of fs.readdirSync(dir)) {
+      if (f.startsWith(`${base}-`) && f.endsWith('.json') && /-\d+\.json$/.test(f)) {
+        fs.unlinkSync(path.join(dir, f));
+      }
+    }
+    const shards = [];
+    chunks.forEach((nodes, i) => {
+      const file = `${base}-${i + 1}.json`;
+      const shardObj = {
+        version: 3,
+        scope,
+        model: usedModel,
+        dim: PBL_EMBED_DIM,
+        builtAt: out.builtAt,
+        textVersion: TEXT_VERSION,
+        shard: i + 1,
+        shardCount: chunks.length,
+        count: nodes.length,
+        nodes,
+      };
+      fs.writeFileSync(path.join(dir, file), JSON.stringify(shardObj));
+      shards.push({ file, count: nodes.length });
+    });
+    const manifest = { ...out, nodes: [], shardCount: shards.length, shards };
+    const tmpPath = `${outPath}.tmp-${process.pid}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(manifest));
+    fs.renameSync(tmpPath, outPath);
+    const sizes = shards.map(s => `${s.file} ${(fs.statSync(path.join(dir, s.file)).size / 1024 / 1024).toFixed(2)}MB`)
+      .join(', ');
+    console.log(`✅ wrote ${outPath}（清单 ${(fs.statSync(outPath).size / 1024).toFixed(0)}KB，${built.length} nodes 拆为 ${shards.length} 个分片：${sizes}）`);
+  } else {
+    const tmpPath = `${outPath}.tmp-${process.pid}`;
+    fs.writeFileSync(tmpPath, payload);
+    fs.renameSync(tmpPath, outPath);
+    const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2);
+    console.log(`✅ wrote ${outPath} (${built.length} nodes, model=${usedModel}, dim=${PBL_EMBED_DIM}, ${mb} MB)`);
+  }
   if (!useLocal) console.log(`本次构建：tokens=${promptTokens}，实际费用 $${costUsd.toFixed(6)}`);
 }
 

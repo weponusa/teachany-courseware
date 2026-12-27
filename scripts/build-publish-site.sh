@@ -236,3 +236,18 @@ if [ "$FILE_COUNT" -gt "$MAX_FILES" ]; then
   done
   exit 1
 fi
+
+# 单文件大小门禁：Cloudflare Pages 单文件上限 25 MiB（26,214,400 字节），
+# 超限会让整次 Pages 部署失败、线上静默停在旧版本（2026-12-27 大学层向量索引 26.18MiB 事故）。
+# 超限文件请拆片（参考 node-embeddings-university.json 的 shards 清单）或外链 CDN。
+OVERSIZE="$(find "$OUT" -type f -size +26214399c 2>/dev/null | head -20 || true)"
+if [ -n "$OVERSIZE" ]; then
+  echo ""
+  echo "❌ 以下发布文件超过 Cloudflare Pages 单文件 25MiB 上限："
+  echo "$OVERSIZE" | while read -r f; do
+    sz="$(stat -f%z "$f" 2>/dev/null || stat -c%s "$f" 2>/dev/null || echo '?')"
+    echo "   ${f#$OUT/}  ${sz} bytes"
+  done
+  echo "   请拆分为多个 <25MiB 分片（并加清单）或迁到 CDN。"
+  exit 1
+fi

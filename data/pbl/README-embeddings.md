@@ -15,6 +15,14 @@
 
 拆分原因：合并进主索引会让每个 K12 项目都要下载约 35 MB 索引。因此客户端只在**召回池真的含大学层节点**时请求该分片，校验 `model` / `dim` 与主索引一致、分片 `scope === university` 后合并到索引 Map；校验或请求失败时整片跳过，不与主索引或本地 hash 向量混算。两个索引均为 v3 并带 `scope`（`k12` / `university`），客户端只强制校验分片的 `scope`。
 
+**物理分片（2026-12-27）**：大学层索引原始文件 26.18 MiB，超过 Cloudflare Pages 单文件 25 MiB 上限，会使整次 Pages 部署失败、线上静默停在旧版本。因此构建脚本在输出超过 20 MiB 时自动拆片：
+
+- `node-embeddings-university.json` 只保留元数据清单（`model` / `dim` / `scope` / `textVersion` / `enrichment` / `count` / `shardCount` / `shards: [{ file, count }]`，`nodes: []`）
+- `node-embeddings-university-1.json`（约 16 MiB，4369 节点）、`node-embeddings-university-2.json`（约 10.2 MiB，2785 节点）
+- 客户端先取清单，再逐片请求并校验 `model` / `dim` / `scope`，**全部成功才一次性合并**进向量表；任一片 404 或元数据不符则整片放弃（不会只合并前几片造成半套向量）
+- 构建脚本重跑会清理旧分片；无 `shards` 字段的单文件格式仍兼容
+- 守护测试断言：清单无内联向量、每片 < 25 MiB、分片元数据一致、缺片/坏片不合并；发布脚本 `scripts/verify-root-pages.sh` 与 Pages 部署仍按静态文件处理
+
 > 服务端 `functions/_lib/pbl-embeddings.js` 的 `PBL_EMBED_MODEL` / `PBL_EMBED_DIM`
 > 必须与两个索引的 `model` / `dim` 完全一致。客户端发现查询模型或维度不匹配时会跳过向量通道，
 > 不会把不同模型的向量做余弦比较。
@@ -86,7 +94,7 @@ API 任意批次失败会中止并报错，不会把 local hash 混入远端模�
 
 1. 统一索引加载后叠加 `university-enrichment.json` 中文课程信息（仅大学层节点）
 2. 浏览器加载 `node-embeddings.json`（校验 `model` / `dim`）
-3. 大学/成人项目或扩展全量图谱时，按需追加 `node-embeddings-university.json`
+3. 大学/成人项目或扩展全量图谱时，按需追加 `node-embeddings-university.json` 清单及其分片 `-1.json` / `-2.json`
 4. 用蓝图 + 目标构造 query 文本
 5. `local-hash-v1`：客户端即时算 query 向量；远端模型：调用 `POST /api/pbl/embed`，返回 `{ vector, dim, model }`
 6. cosine top-K → 与关键词召回按统一 RRF 融合 → propose index 选配
