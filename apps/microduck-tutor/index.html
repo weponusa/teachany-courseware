@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MicroDuck Tutor · 用一只鸭子学会强化学习</title>
+<link rel="stylesheet" href="./css/site.css" />
+<script src="./js/site.js" defer></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+<style>
+  :root {
+    --ink: #18222d;
+    --ink-soft: #4e5b68;
+    --ink-faint: #8894a1;
+    --line: #e3e7ed;
+    --line-soft: #eef1f5;
+    --bg: #f6f7f9;
+    --card: #fff;
+    --accent: #d98324;
+    --accent-soft: #fdf4e8;
+    --accent-line: #f0d2a8;
+    --good: #1f7a60;
+    --good-soft: #eaf5f0;
+    --bad: #b8412f;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+
+  /* 英雄区 */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 30px; align-items: center; padding: 56px 0 34px; }
+  .hero .kicker { font-size: 12px; letter-spacing: 1.8px; color: var(--accent); margin-bottom: 10px; }
+  .hero h1 { font-size: 38px; line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.6px; font-weight: 650; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero .lede { font-size: 15.5px; line-height: 1.8; color: var(--ink-soft); margin: 0 0 22px; max-width: 460px; }
+  .hero .cta { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-size: 13.5px; padding: 10px 18px; border-radius: 10px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+    transition: background 0.12s, border-color 0.12s; text-decoration: none;
+  }
+  .btn:hover { background: #f6f8fa; text-decoration: none; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #c8761c; }
+  .hero-meta { margin-top: 20px; display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-faint); }
+  .hero-meta b { color: var(--ink); font-family: var(--mono); }
+
+  #heroDuck {
+    width: 100%; height: 380px; border-radius: 16px; display: block;
+    background: radial-gradient(120% 100% at 50% 0%, #ffffff 0%, #eef2f6 62%, #e2e8ef 100%);
+    border: 1px solid var(--line);
+    cursor: grab;
+  }
+  #heroDuck:active { cursor: grabbing; }
+  .heroCap { text-align: center; font-size: 11.5px; color: var(--ink-faint); margin-top: 8px; }
+
+  /* 卡片网格 */
+  section { padding: 34px 0 0; }
+  h2 { font-size: 19px; font-weight: 650; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: var(--ink-faint); margin: 0 0 18px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  a.card:hover { border-color: var(--accent-line); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(22,32,43,0.07); text-decoration: none; }
+  .card .k { font-size: 12px; letter-spacing: 1.4px; color: var(--accent); }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .card p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-soft); }
+  .card .foot { margin-top: auto; padding-top: 8px; font-size: 11.5px; color: var(--ink-faint); font-family: var(--mono); }
+
+  /* 管线 */
+  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .pipe {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 13px 14px; position: relative;
+  }
+  .pipe .no { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: 1px; }
+  .pipe h4 { margin: 4px 0 4px; font-size: 13.5px; font-weight: 650; }
+  .pipe p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-soft); }
+  .pipe .res { margin-top: 7px; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); }
+  .pipe:not(:last-child)::after {
+    content: "→"; position: absolute; right: -13px; top: 44%; color: var(--ink-faint); font-size: 13px;
+  }
+
+  /* 命令 */
+  .cmd {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.9;
+    background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 12px 15px;
+    overflow-x: auto;
+  }
+  .cmd .cmt { color: #8894a1; }
+
+  footer { margin: 44px 0 30px; padding-top: 18px; border-top: 1px solid var(--line);
+    font-size: 12px; line-height: 1.8; color: var(--ink-faint); }
+  footer b { color: var(--ink-soft); }
+
+  @media (max-width: 920px) {
+    .hero { grid-template-columns: 1fr; }
+    .grid3 { grid-template-columns: 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
+    .pipeline { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .pipeline { grid-template-columns: 1fr; }
+    .pipe { min-width: 0; }
+    .pipe .res { overflow-wrap: anywhere; }
+    .pipe:not(:last-child)::after { display: none; }
+  }
+</style>
+</head>
+<body data-site-root="./" data-site-page="home">
+
+<div class="wrap">
+
+  <section class="hero">
+    <div>
+      <div class="kicker">从零开始 · 八关互动 · 真机模型</div>
+      <h1>让一只开源鸭子，<br>在你的浏览器里<em>学会站起来</em>。</h1>
+      <p class="lede">
+        这是一个从零开始的强化学习课程。不背公式，不看代码：
+        先认识这台叫 MicroDuck 的小机器人，再在格子世界里看着它试错，最后亲手训练它在 3D 里站立。
+        无需安装，模型、物理、PPO 训练和策略都在浏览器里运行。
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="./rl-lab/course.html">开始八关课程</a>
+        <a class="btn" href="./simulator.html">进入真实训练室</a>
+      </div>
+      <div class="hero-meta">
+        <span>零件 <b>70</b></span>
+        <span>关节 <b>14</b></span>
+        <span>重量 <b>0.74 kg</b></span>
+        <span>训练 <b>浏览器内 PPO</b></span>
+        <span>无需安装 <b>浏览器运行</b></span>
+      </div>
+    </div>
+    <div>
+      <canvas id="heroDuck"></canvas>
+      <div class="heroCap">MicroDuck 的真实模型 · 拖动可以转着看</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>这里有什么</h2>
+    <p class="sub">一条完整的路径：先看结构，再玩原理，最后亲手训练并测试策略。</p>
+    <div class="grid2">
+      <a class="card" href="./rl-lab/course.html">
+        <span class="k">主课</span>
+        <h3>八关互动课程</h3>
+        <p>认识结构 → 人机赛跑 → 撑爆表格 → 奖励漏洞 → 找拐点 → 押注 → 亲手算网络 → 真鸭子站立。每关都有任务和通关判定。</p>
+        <span class="foot">course.html · 约 15 分钟</span>
+      </a>
+      <a class="card" href="./simulator.html">
+        <span class="k">训练与模拟</span>
+        <h3>真实训练室 + 3D 沙盒</h3>
+        <p>点三维模型上的 9 个感知观察点，进入 13 讲硬件课，或打开训练驾驶舱，看真实神经激活、关节动作、步态和 PPO 曲线。</p>
+        <span class="foot">硬件课 + 3D 拆解 + 神经网络驾驶舱</span>
+      </a>
+      <a class="card" href="./rl-lab/course.html#review">
+        <span class="k">课内读本</span>
+        <h3>边做边读，不再两套教程</h3>
+        <p>每一关都能展开对应讲解，做完实验再核对原理；末尾还有自测十题、术语表和本地训练路线。</p>
+        <span class="foot">已融入八关课程 · 可随时展开</span>
+      </a>
+      <a class="card" href="https://github.com/weponusa/microduck-tutor/tree/main/rl-lab">
+        <span class="k">代码</span>
+        <h3>五个训练脚本</h3>
+        <p>表格法 → 手写 REINFORCE → 环境封装 → PPO 训练 → 评估。源码、命令和实测结果都在 GitHub。</p>
+        <span class="foot">查看源码与运行说明 ↗</span>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>它是怎么练出来的</h2>
+    <p class="sub">从模型文件到在网页里站立，四步，每步都是真的。</p>
+    <div class="pipeline">
+      <div class="pipe">
+        <div class="no">STEP 01</div>
+        <h4>模型</h4>
+        <p>官方 MJCF 模型：16 段骨骼、38 块 3D 打印零件、14 个位置型关节。头重脚轻是它站不稳的根本原因。</p>
+        <div class="res">assets/mjcf/microduck/</div>
+      </div>
+      <div class="pipe">
+        <div class="no">STEP 02</div>
+        <h4>封装成环境</h4>
+        <p>把模型包成「观测 36 个数 / 动作 14 个关节 / 奖励 = 活着 + 站直 − 乱动」的环境，每 0.02 秒决策一次。</p>
+        <div class="res">rl-lab/03_microduck_env.py</div>
+      </div>
+      <div class="pipe">
+        <div class="no">STEP 03</div>
+        <h4>PPO 训练</h4>
+        <p>50 万步、3 分钟、纯 CPU。前 1650 个回合一直趴在 40 步，之后 1300 个回合冲到满分。</p>
+        <div class="res">rl-lab/04_train_duck.py</div>
+      </div>
+      <div class="pipe">
+        <div class="no">STEP 04</div>
+        <h4>搬进网页继续练</h4>
+        <p>既能运行预训练策略，也能在浏览器里进行真实 PPO 更新、保存检查点，再把当前 actor 放回物理沙盒测试。</p>
+        <div class="res">rlWorker.js · simulator.html</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="run">
+    <h2>怎么自己跑</h2>
+    <p class="sub">全本地，不联网，不用装 Python 包也能看网页。</p>
+    <div class="cmd">
+# 启动本地服务（所有页面都从这儿进）
+./run.sh
+
+# 或者只跑脚本
+cd rl-lab
+python3 01_gridworld_qlearning.py          <span class="cmt"># 格子世界，不需要任何库</span>
+.venv/bin/python 02_cartpole_pg.py         <span class="cmt"># 手写神经网络，25 秒</span>
+.venv/bin/python 03_microduck_env.py       <span class="cmt"># 把鸭子接成环境，3 秒</span>
+.venv/bin/python 04_train_duck.py --steps 500000   <span class="cmt"># PPO 训练，约 3 分钟</span>
+.venv/bin/python 05_eval_duck.py           <span class="cmt"># 考试，10 秒</span>
+    </div>
+  </section>
+
+  <footer>
+    <b>来源与许可。</b>
+    机器人模型来自 <b>Pollen Robotics</b> 的 MicroDuck 开源项目（Apache-2.0），物理用 Google DeepMind 的 MuJoCo（WASM 官方绑定，Apache-2.0），渲染用 three.js（MIT）。
+    策略权重是本仓库训练出来的，存放在 <code>rl-lab/runs/duck_policy.json</code>。计算在浏览器本地完成，不上传操作数据。
+    <a href="https://github.com/weponusa/microduck-tutor">查看 GitHub 源码 ↗</a>
+  </footer>
+
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+
+const canvas = document.getElementById('heroDuck');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.002, 8);
+camera.up.set(0, 0, 1);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.9;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d3de, 1.2));
+const key = new THREE.DirectionalLight(0xfff6e8, 2.4);
+key.position.set(0.3, -0.4, 0.8);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.near = 0.05;
+key.shadow.camera.far = 3;
+key.shadow.camera.left = -0.3; key.shadow.camera.right = 0.3;
+key.shadow.camera.top = 0.3; key.shadow.camera.bottom = -0.3;
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xdfe9ff, 0.8);
+fill.position.set(-0.55, 0.45, 0.3);
+scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.5);
+rim.position.set(0.1, 0.6, 0.2);
+scene.add(rim);
+
+new GLTFLoader().loadAsync('./assets/duck/duck.glb').then((gltf) => {
+  const root = gltf.scene;
+  scene.add(root);
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const span = Math.max(size.length(), 0.1);
+  controls.target.copy(center);
+  const fov = (camera.fov * Math.PI) / 180;
+  const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
+  const distV = (size.z / 2) / Math.tan(fov / 2) * 1.42;
+  const distH = (size.y / 2) / (Math.tan(fov / 2) * aspect) * 1.42;
+  const dist = Math.max(distV, distH) + 0.05;
+  const azim = Math.atan2(-0.9, 0.72);
+  const faceDir = new THREE.Vector3(Math.cos(azim), Math.sin(azim), 0.40).normalize();
+  camera.position.copy(center).add(faceDir.multiplyScalar(dist));
+  // 目标点稍微往下，给脚留空间
+  controls.target.set(center.x, center.y, center.z - 0.015);
+  controls.update();
+});
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+function loop() {
+  requestAnimationFrame(loop);
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
