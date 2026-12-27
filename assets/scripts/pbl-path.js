@@ -1950,14 +1950,41 @@ class PBLPathBuilder {
         if (data.scope && data.scope !== 'university') {
           throw new Error(`分片范围不符: ${data.scope}`);
         }
+        // 大学层索引 26MB+ 超过 Cloudflare Pages 单文件 25MiB 上限，构建时拆成多个分片，
+        // 清单文件只带元数据 + shards 列表；无 shards 的旧单文件格式保持兼容。
+        const shardEntries = Array.isArray(data.shards) && data.shards.length ? data.shards : null;
+        let entries = [];
+        let shardCount = 0;
+        if (shardEntries) {
+          shardCount = shardEntries.length;
+          for (const entry of shardEntries) {
+            const file = typeof entry === 'string' ? entry : entry?.file;
+            if (!file) throw new Error('分片清单缺少文件名');
+            const sResp = await fetch(`./data/pbl/${file}`);
+            if (!sResp.ok) throw new Error(`分片 ${file} HTTP ${sResp.status}`);
+            const sData = await sResp.json();
+            if (sData.model !== this.pblEmbedModel) {
+              throw new Error(`分片 ${file} 模型不匹配: 主索引=${this.pblEmbedModel}, 分片=${sData.model}`);
+            }
+            if (Number(sData.dim) !== Number(this.pblEmbedDim)) {
+              throw new Error(`分片 ${file} 维度不匹配: 主索引=${this.pblEmbedDim}, 分片=${sData.dim}`);
+            }
+            if (sData.scope && sData.scope !== 'university') {
+              throw new Error(`分片 ${file} 范围不符: ${sData.scope}`);
+            }
+            entries = entries.concat(sData.nodes || []);
+          }
+        } else {
+          entries = data.nodes || [];
+        }
         let added = 0;
-        (data.nodes || []).forEach(({ id, e }) => {
+        entries.forEach(({ id, e }) => {
           if (!id || !Array.isArray(e) || e.length !== this.pblEmbedDim) return;
           if (this.pblEmbeddingsMap.has(id)) return;
           this.pblEmbeddingsMap.set(id, e);
           added++;
         });
-        console.log(`[PBL] 📐 大学层向量分片: +${added} 节点（合计 ${this.pblEmbeddingsMap.size}）, model=${this.pblEmbedModel}`);
+        console.log(`[PBL] 📐 大学层向量分片: +${added} 节点（合计 ${this.pblEmbeddingsMap.size}${shardCount ? `，${shardCount} 个分片` : ''}）, model=${this.pblEmbedModel}`);
       } catch (e) {
         console.warn('[PBL] 大学层向量分片未加载（仅用其余召回通道）:', e.message);
       }
