@@ -51,6 +51,15 @@ export function extractDeliverableFromGoal(goal) {
   return m ? m[1].trim() : '';
 }
 
+/**
+ * 大学层中文课程信息（课程要点/学科/领域/主题词）在候选节点行中的统一渲染。
+ * courseInfo 由客户端 _enrichCandidateForMatch() 下发，K12 节点为空串，不改变原有提示词。
+ */
+export function formatCourseInfo(node, maxLen = 200) {
+  const info = String(node?.courseInfo || '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+  return info ? ` | ${info}` : '';
+}
+
 /** 紧凑蓝图：阶段名 + 检索词 */
 export function compactBlueprintPhases(blueprint, maxPhases = 5) {
   if (!blueprint) return '';
@@ -59,7 +68,9 @@ export function compactBlueprintPhases(blueprint, maxPhases = 5) {
   if (!scheme?.phases?.length) return '';
   return scheme.phases.slice(0, maxPhases).map((p, i) => {
     const hints = (p.knowledgeHints || []).slice(0, 4).join('、');
-    return `${i + 1}.${p.phase || '阶段'}${hints ? `(${hints})` : ''}`;
+    const actions = (p.steps || []).slice(0, 3).map(s => String(s).slice(0, 50)).join('；');
+    const evidence = [actions, p.deliverable].filter(Boolean).join(' → ').slice(0, 180);
+    return `${i + 1}.${p.phase || '阶段'}${hints ? `(${hints})` : ''}${evidence ? `：${evidence}` : ''}`;
   }).join(' ');
 }
 

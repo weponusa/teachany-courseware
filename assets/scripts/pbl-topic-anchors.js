@@ -77,10 +77,8 @@
       (entry.subjects || []).forEach(s => subjects.add(s));
     });
 
-    const cjk = g.match(/[\u4e00-\u9fa5]{2,6}/g) || [];
-    cjk.forEach(w => {
-      if (!/^(设计|制作|开发|一个|关于|围绕|项目|方案|报告|策划|探究|调查)$/.test(w)) recallTerms.add(w);
-    });
+    // 此处仅输出有词典依据的主题锚点。普通文本由课标概念分词处理，
+    // 不按固定字数截断，否则句尾碎片也会被当作强主题信号。
 
     const techHit = /物联网|IoT|智能设备|Wi-?Fi|蓝牙|BLE|语音|LED|GPIO|传感|单片机|Arduino|树莓派|ESP32|嵌入式|无线通信/i.test(g);
     const recallList = uniq([...recallTerms]).slice(0, 40);

@@ -55,8 +55,8 @@ export function formatArchetypeForMatch(archetype, blueprint) {
 - 学科参考（非硬性限制，按题目延展选取）：${(archetype.subjects || []).join('、') || '不限'}
 - 禁止 matched 名称含：${bans}
 ${chinese ? `- ${chinese}` : ''}
-- 每个模块至少 1 个 matched，reason 必须以本原型模块名开头（如「模块：成本测算。」），**禁止**用科学探究套话（问题与假设/变量设计）
-- matched 总数 ${archetype.minMatched || 5}-${archetype.maxMatched || 12}，禁止为凑学科选无关节点
+- 仅在具体步骤需要时选配，reason 以本原型模块名开头（如「模块：成本测算。」），说明操作依据，不套用其他模块的话术
+- matched 最多 ${archetype.maxMatched || 12} 个，可为空，禁止按模块或学科凑数量
 ${phaseModules ? `蓝图模块对齐：\n${phaseModules}` : ''}`;
 }
 
