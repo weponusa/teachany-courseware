@@ -70,12 +70,100 @@ function applyJevContent(rawContent, jevDrops, jevMeta) {
   }
 }
 
-export async function onRequestOptions() {
-  return new Response(null, { status: 204, headers: CORS });
+const PBL_IP_WINDOW_MAP = new Map();
+const PBL_RATE_WINDOW_MS = 60_000;
+const DEFAULT_PBL_IP_RPM = 60;
+
+function isAllowedPblOrigin(origin) {
+  if (!origin || origin === 'null') return false;
+  return (
+    /^https:\/\/([a-z0-9-]+\.)?teachany\.cn$/i.test(origin)
+    || /^https:\/\/([a-z0-9-]+\.)?teachany-courseware\.pages\.dev$/i.test(origin)
+    || /^https:\/\/weponusa\.github\.io$/i.test(origin)
+    || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+  );
+}
+
+function isAllowedPblReferer(referer) {
+  if (!referer) return false;
+  try {
+    return isAllowedPblOrigin(new URL(referer).origin);
+  } catch {
+    return false;
+  }
+}
+
+function hasTrustedPblToken(request, env) {
+  const configured = [env?.PBL_LOG_TOKEN, env?.LLM_PROXY_TOKEN]
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  if (!configured.length) return false;
+  const h = String(request.headers.get('X-Proxy-Token') || request.headers.get('X-PBL-Log-Token') || '').trim();
+  const auth = String(request.headers.get('Authorization') || '').trim();
+  const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  return configured.includes(h) || (bearer && configured.includes(bearer));
+}
+
+function checkPblRateLimit(request, env) {
+  const limit = Math.max(10, Number(env?.PBL_ANALYZE_IP_RPM) || DEFAULT_PBL_IP_RPM);
+  const ip = request.headers.get('CF-Connecting-IP')
+    || String(request.headers.get('X-Forwarded-For') || '').split(',')[0].trim()
+    || 'unknown';
+  const now = Date.now();
+  const cutoff = now - PBL_RATE_WINDOW_MS;
+  if (PBL_IP_WINDOW_MAP.size > 2000) {
+    for (const [k, stamps] of PBL_IP_WINDOW_MAP.entries()) {
+      const kept = stamps.filter(t => t > cutoff);
+      if (kept.length) PBL_IP_WINDOW_MAP.set(k, kept);
+      else PBL_IP_WINDOW_MAP.delete(k);
+    }
+  }
+  const recent = (PBL_IP_WINDOW_MAP.get(ip) || []).filter(t => t > cutoff);
+  if (recent.length >= limit) {
+    const retryAfterSec = Math.max(1, Math.ceil((recent[0] + PBL_RATE_WINDOW_MS - now) / 1000));
+    PBL_IP_WINDOW_MAP.set(ip, recent);
+    return { allowed: false, retryAfterSec, limit };
+  }
+  recent.push(now);
+  PBL_IP_WINDOW_MAP.set(ip, recent);
+  return { allowed: true, retryAfterSec: 0, limit };
+}
+
+export async function onRequestOptions(context) {
+  const origin = context.request.headers.get('Origin') || '';
+  if (origin && !isAllowedPblOrigin(origin)) {
+    return new Response(null, { status: 403 });
+  }
+  return new Response(null, {
+    status: 204,
+    headers: {
+      ...CORS,
+      'Access-Control-Allow-Origin': isAllowedPblOrigin(origin) ? origin : 'https://www.teachany.cn',
+      Vary: 'Origin',
+    },
+  });
 }
 
 export async function onRequestPost(context) {
   const { request, env } = context;
+
+  const trustedClient = hasTrustedPblToken(request, env);
+  if (!trustedClient) {
+    const origin = request.headers.get('Origin') || '';
+    const referer = request.headers.get('Referer') || '';
+    const originOk = origin ? isAllowedPblOrigin(origin) : isAllowedPblReferer(referer);
+    if (!originOk) {
+      return jsonResponse({ error: 'Forbidden: origin not allowed' }, 403);
+    }
+    const rl = checkPblRateLimit(request, env);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: `Too many requests (limit ${rl.limit}/min per IP)` },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) },
+      );
+    }
+  }
 
   let body;
   try {

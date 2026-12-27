@@ -26,6 +26,10 @@ export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
+export async function onRequestGet() {
+  return jsonResponse({ error: 'Method Not Allowed, use POST /api/pbl/places' }, 405);
+}
+
 const RADII = [45000];
 
 function haversineKm(lon1, lat1, lon2, lat2) {
@@ -387,16 +391,29 @@ function filtersFor(topics, poi) {
   return filters;
 }
 
-async function searchAround(center, topics, poi) {
+function sanitizeOverpassPattern(pattern) {
+  // 仅保留中英文、数字与竖线分隔符，彻底防止 Overpass QL 注入或正则破坏
+  return String(pattern || '')
+    .split('|')
+    .map(s => s.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '').trim())
+    .filter(s => s.length >= 2)
+    .slice(0, 8)
+    .join('|');
+}
+
+async function searchAround(center, topics, poi, city = '') {
   const filters = filtersFor(topics, poi);
-  searchAround.weak = null;
+  let weak = null;
   for (const radius of RADII) {
     const lines = [];
     filters.forEach(filter => {
       const around = `around:${radius},${center.lat},${center.lon}`;
       if (filter.name) {
-        lines.push(`way(${around})["name"~"${filter.name}"];`);
-        lines.push(`node(${around})["name"~"${filter.name}"];`);
+        const safeName = sanitizeOverpassPattern(filter.name);
+        if (safeName) {
+          lines.push(`way(${around})["name"~"${safeName}"];`);
+          lines.push(`node(${around})["name"~"${safeName}"];`);
+        }
       }
       if (filter.park) lines.push(`nwr(${around})["leisure"="park"]["name"];`);
       if (filter.museum) lines.push(`nwr(${around})["tourism"="museum"]["name"];`);
@@ -429,9 +446,10 @@ async function searchAround(center, topics, poi) {
       if (filter.hospital) lines.push(`nwr(${around})["amenity"="hospital"]["name"];`);
       if (filter.airport) lines.push(`nwr(${around})["aeroway"="aerodrome"]["name"];`);
       if (filter.railTransit) lines.push(`nwr(${around})["railway"~"station|halt"]["name"];`);
-      if (filter.namedClass && filter.museumNamed) lines.push(`nwr(${around})["tourism"="museum"]["name"~"${filter.namedClass}"];`);
-      if (filter.namedClass && filter.parkNamed) lines.push(`nwr(${around})["leisure"="park"]["name"~"${filter.namedClass}"];`);
-      if (filter.namedClass && filter.fuelNamed) lines.push(`nwr(${around})["amenity"="fuel"]["name"~"${filter.namedClass}"];`);
+      const safeNamedClass = filter.namedClass ? sanitizeOverpassPattern(filter.namedClass) : '';
+      if (safeNamedClass && filter.museumNamed) lines.push(`nwr(${around})["tourism"="museum"]["name"~"${safeNamedClass}"];`);
+      if (safeNamedClass && filter.parkNamed) lines.push(`nwr(${around})["leisure"="park"]["name"~"${safeNamedClass}"];`);
+      if (safeNamedClass && filter.fuelNamed) lines.push(`nwr(${around})["amenity"="fuel"]["name"~"${safeNamedClass}"];`);
       if (filter.museumBroad) lines.push(`nwr(${around})["tourism"="museum"]["name"];`);
       if (filter.parkBroad) lines.push(`nwr(${around})["leisure"="park"]["name"];`);
       if (filter.fuelBroad) {
@@ -539,13 +557,13 @@ async function searchAround(center, topics, poi) {
     if (radius <= 5000) {
       const strong = venues.filter(venue => venue.rank > 1);
       if (strong.length) return strong.slice(0, 8);
-      if (!searchAround.weak) searchAround.weak = venues.slice(0, 8);
+      if (!weak) weak = venues.slice(0, 8);
       continue;
     }
     if (venues.length) return venues.slice(0, 8);
   }
-  const photonVenues = await venuesFromPhoton(center, topics, searchAround.city || '');
-  const merged = [...(searchAround.weak || []), ...photonVenues];
+  const photonVenues = await venuesFromPhoton(center, topics, city || '');
+  const merged = [...(weak || []), ...photonVenues];
   const seen = new Set();
   return merged.filter(venue => {
     if (!venue || !venue.name || seen.has(venue.name)) return false;
@@ -747,27 +765,6 @@ function repairRequirementForGoal(goal, rawRequirement) {
   return requirement;
 }
 
-function rankPlaces(candidates) {
-  return (candidates || []).map(venue => {
-    const km = venue.distanceKm;
-    const tier = km == null || km <= 15 ? 'A' : (km <= 30 ? 'B' : 'C');
-    const name = String(venue.name || '');
-    return {
-      ...venue,
-      tier,
-      activity: venue.canDo,
-      risk: /填埋|焚烧|污水|工厂|车间|水厂/.test(name)
-        ? '只停留在开放参观区，不进入作业面。成人陪同，提前确认是否接待团队。'
-        : '成人陪同。只进入对公众或团队开放的区域，出发前核实预约和开放时间。',
-      minutes: km == null ? null : Math.max(20, Math.round(km * 4 + 15)),
-    };
-  }).sort((a, b) => {
-    const order = { A: 0, B: 1, C: 2 };
-    if (order[a.tier] !== order[b.tier]) return order[a.tier] - order[b.tier];
-    return (a.distanceKm || 99) - (b.distanceKm || 99);
-  }).slice(0, 5);
-}
-
 export async function onRequestPost(context) {
   let body;
   try {
@@ -787,7 +784,6 @@ export async function onRequestPost(context) {
   const center = await geocodeCenter({ ...place, landmark }, context.env);
   if (!center) return jsonResponse({ center: null, candidates: [], fallback: true, reason: 'geocode' });
   center.label = landmark;
-  searchAround.city = place.city || '';
   let plan;
   if (body.requirement && typeof body.requirement === 'object') {
     const requirement = repairRequirementForGoal(goal, body.requirement);
@@ -835,7 +831,7 @@ export async function onRequestPost(context) {
     warnings.push(`高德地点检索失败：${e.message}`);
   }
   if (!candidates.length) {
-    candidates = await searchAround(center, plan.queries.length ? plan.queries : topics, plan.poi);
+    candidates = await searchAround(center, plan.queries.length ? plan.queries : topics, plan.poi, place.city || '');
     warnings.push('使用开放地图召回；范围按固定30公里经纬度包络近似');
   }
   const inRange = dedupePlaceCandidates(candidates)

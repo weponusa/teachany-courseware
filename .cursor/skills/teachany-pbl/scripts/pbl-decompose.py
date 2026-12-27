@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import re
 import sys
@@ -91,11 +92,17 @@ def post_handoff(goal: str, result: dict, spec: dict | None, api_url: str) -> di
     req = urllib.request.Request(
         api_url,
         data=body,
-        headers={"Content-Type": "application/json; charset=utf-8"},
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "User-Agent": "TeachAny-PBL-CLI/1.0",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        data = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(data, dict) or not data.get("id"):
+        raise KeyError("handoff response missing id")
+    return data
 
 
 def handoff_edit_url(handoff_id: str, base: str) -> str:
@@ -253,16 +260,25 @@ async def run_decompose(args: argparse.Namespace) -> dict:
                 _log(f"       原因: {handoff_error}", err=True)
 
         _log("[INFO] 正在生成长图…")
-        png_bytes = await page.evaluate(
+        png_b64 = await page.evaluate(
             """async () => {
               const { blob } = await window.TeachAnyPBLAutomation.exportImageBlob();
-              const buf = await blob.arrayBuffer();
-              return Array.from(new Uint8Array(buf));
+              return await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                  const s = String(reader.result || '');
+                  const idx = s.indexOf(',');
+                  resolve(idx >= 0 ? s.slice(idx + 1) : s);
+                };
+                reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
+                reader.readAsDataURL(blob);
+              });
             }"""
         )
+        png_bytes = base64.b64decode(png_b64)
         await browser.close()
 
-    png_path.write_bytes(bytes(png_bytes))
+    png_path.write_bytes(png_bytes)
     meta = {
         "goal": args.goal,
         "grade": args.grade,

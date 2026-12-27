@@ -3,7 +3,7 @@
  * GET /api/llm/credits?token=...  （若配置了 PBL_LOG_TOKEN）
  */
 
-import { jsonResponse, CORS } from '../../_lib/llm-backends.js';
+import { jsonResponse, CORS, PBL_PRIMARY_MODEL } from '../../_lib/llm-backends.js';
 
 function assertToken(request, env) {
   const expected = String(env.PBL_LOG_TOKEN || '').trim();
@@ -31,7 +31,7 @@ export async function onRequestGet(context) {
 
   const result = {
     ok: false,
-    pbl_primary: { provider: 'openrouter', model: 'qwen/qwen3-next-80b-a3b-instruct:free' },
+    pbl_primary: { provider: 'openrouter', model: PBL_PRIMARY_MODEL },
     siliconflow: null,
     openrouter: null,
   };
@@ -70,6 +70,7 @@ export async function onRequestGet(context) {
         ? Number((c.total_credits - c.total_usage).toFixed(4))
         : null,
     };
+    if (keyResp.ok || creditsResp.ok) result.ok = true;
   }
 
   return jsonResponse(result);

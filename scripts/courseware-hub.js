@@ -30,8 +30,13 @@ const HUB_CACHE_TTL = 15 * 60 * 1000; // 15 分钟
 
 // 心标真值：Cloudflare Pages Functions + KV（teachany-community）
 //   GET /api/like?ids=a,b,c → { ok, likes: { id: n } }
-// 与画廊 unified-loader.js 读的是同一份计数，两边显示保持一致。
-const HUB_LIKE_API = 'https://teachany-community.pages.dev/api/like';
+// 与画廊 unified-loader.js 保持一致：主站走同源 /api/like 避开国内 *.pages.dev 阻断，
+// GitHub Pages / Pages 预览域无反代时回退社区域名。
+const HUB_LIKE_API = (typeof location !== 'undefined' && (location.hostname.endsWith('github.io') || location.hostname.endsWith('pages.dev')))
+  ? 'https://teachany-community.pages.dev/api/like'
+  : (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname))
+    ? `${location.origin}/api/like`
+    : 'https://www.teachany.cn/api/like';
 const HUB_LIKE_BATCH = 200;      // 与后端 MAX_IDS_PER_QUERY 对齐
 const HUB_LIKE_TIMEOUT = 4000;
 

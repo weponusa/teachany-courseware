@@ -47,20 +47,43 @@ function getFeedbackConfigFromManifest(manifest) {
   };
 }
 
+const COURSE_ID_RE = /^[a-z0-9][a-z0-9_-]{1,119}$/i;
+
+function hasAdminFeedbackToken(request, env) {
+  const configured = [env.FEEDBACK_ADMIN_TOKEN, env.PBL_LOG_TOKEN, env.LLM_PROXY_TOKEN]
+    .map(v => String(v || "").trim())
+    .filter(Boolean);
+  if (!configured.length) return false;
+  const url = new URL(request.url);
+  const queryToken = String(url.searchParams.get("token") || "").trim();
+  const headerToken = String(request.headers.get("X-Feedback-Token") || request.headers.get("X-PBL-Log-Token") || "").trim();
+  const auth = String(request.headers.get("Authorization") || "").trim();
+  const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  return [queryToken, headerToken, bearer].some(t => t && configured.includes(t));
+}
+
 async function loadCourseManifest(request, courseId) {
-  if (!courseId) return null;
+  if (!courseId || !COURSE_ID_RE.test(courseId)) return null;
   const origin = new URL(request.url).origin;
-  let path = `community/${courseId}`;
+  const directPath = `community/${encodeURIComponent(courseId)}/manifest.json`;
   try {
-    const regRes = await fetch(`${origin}/registry.json`, { cf: { cacheTtl: 60 } });
+    const directRes = await fetch(`${origin}/${directPath}`, { cf: { cacheTtl: 60 } });
+    if (directRes.ok) return await directRes.json();
+  } catch (error) {
+    // 回退查 registry.json
+  }
+  let path = "";
+  try {
+    const regRes = await fetch(`${origin}/registry.json`, { cf: { cacheTtl: 300 } });
     if (regRes.ok) {
       const registry = await regRes.json();
       const course = (registry.courses || []).find(item => item.id === courseId || item.course_id === courseId);
       if (course && course.path) path = String(course.path).replace(/^\/+|\/+$/g, "");
     }
   } catch (error) {
-    // registry 不可用时回退到 community/<courseId>
+    return null;
   }
+  if (!path || path === `community/${courseId}`) return null;
   try {
     const res = await fetch(`${origin}/${path}/manifest.json`, { cf: { cacheTtl: 60 } });
     if (!res.ok) return null;
@@ -132,8 +155,8 @@ async function handlePost(request, env) {
   }
 
   const courseId = String(body.course_id || body.courseId || "").trim();
-  if (!courseId) {
-    return jsonResponse({ ok: false, error: "MISSING_COURSE_ID", message: "缺少 course_id。" }, 400);
+  if (!courseId || !COURSE_ID_RE.test(courseId)) {
+    return jsonResponse({ ok: false, error: "INVALID_COURSE_ID", message: "缺少或非法的 course_id。" }, 400);
   }
 
   const passwordCheck = await assertFeedbackPassword(request, courseId, body);
@@ -188,6 +211,31 @@ async function handleGet(request, env) {
   const courseId = url.searchParams.get("course_id") || "";
   const format = url.searchParams.get("format") || "json";
   const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "100", 10), 1), 1000);
+
+  // 鉴权：保护学生姓名、班级、联系方式等 PII，禁止未授权全库读取或 CSV 导出。
+  // 放行条件二选一：① 有效管理员 Token；② 指定 course_id 且提供该课件匹配的反馈密码。
+  const isAdmin = hasAdminFeedbackToken(request, env);
+  if (!isAdmin) {
+    if (!courseId || !COURSE_ID_RE.test(courseId)) {
+      return jsonResponse({
+        ok: false,
+        error: "UNAUTHORIZED",
+        message: "查询学生反馈需要管理员 Token，或提供具体 course_id 与对应课件反馈密码。",
+      }, 403);
+    }
+    const providedPw = String(
+      request.headers.get("X-Feedback-Password") || url.searchParams.get("password") || ""
+    ).trim();
+    const manifest = await loadCourseManifest(request, courseId);
+    const cfg = getFeedbackConfigFromManifest(manifest);
+    if (!cfg.passwordSha256 || !providedPw || (await sha256Hex(providedPw)) !== cfg.passwordSha256) {
+      return jsonResponse({
+        ok: false,
+        error: "UNAUTHORIZED",
+        message: "无权查看该课件的学生反馈，请提供管理员 Token 或正确的课件反馈密码。",
+      }, 403);
+    }
+  }
 
   let query = "SELECT id, created_at, course_id, course_name, node_id, subject, grade, learner_name, class_name, understood, difficulty, pre_score, post_score, hardest_part, reflection, contact FROM feedback_entries";
   const binds = [];
