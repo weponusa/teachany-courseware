@@ -24,7 +24,6 @@ class PBLPathBuilder {
     this.pblEmbedDim = 0;
     this.pblEmbedModel = '';
     this._embeddingsLoaded = false;
-    this._vectorHitCache = null;
 
     // Tooltip 延迟隐藏：允许鼠标从节点移动到弹窗内点击课程链接
     this._tooltipHideTimer = null;
@@ -388,11 +387,9 @@ class PBLPathBuilder {
     let score = 100;
     const breakdown = [];
 
-    const minM = this._getMinMatchedFloor(archetype);
-    if (matched.length < minM) {
-      const pen = Math.min(25, (minM - matched.length) * 6);
-      score -= pen;
-      breakdown.push({ key: 'matched', label: '课标匹配不足', delta: -pen });
+    if (!matched.length && !external.length) {
+      score -= 25;
+      breakdown.push({ key: 'matched', label: '未找到可用知识点', delta: -25 });
     }
 
     const domains = this._inferProjectDomains(goal);
@@ -556,6 +553,7 @@ class PBLPathBuilder {
             console.log(`[PBL] ✅ 从缓存恢复: ${this.unifiedIndex.size} 节点, ${this.systemIndex.size} 课标体系`);
             await this._loadKnowledgeGraph();
             await this._applyUnifiedEnhancement();
+            await this._applyUniversityEnrichment();
             return this.unifiedIndex;
           }
         }
@@ -653,6 +651,7 @@ class PBLPathBuilder {
 
     await this._loadKnowledgeGraph();
     await this._applyUnifiedEnhancement();
+    await this._applyUniversityEnrichment();
 
     this._persistUnifiedIndexCache();
     return this.unifiedIndex;
@@ -793,6 +792,59 @@ class PBLPathBuilder {
     return (parseInt(node.grade, 10) || 0) === 0 && node.system === 'cn' && !node.isExternal;
   }
 
+  /**
+   * 召回分层：大学层节点（用于「K12 优先、大学可选」的排序与配额）。
+   * 与 _isUniversityNode 同一口径，额外兼容 isUniversity 标记。
+   */
+  _isUniversityLayerNode(node) {
+    return !!(node && (this._isUniversityNode(node) || node.isUniversity));
+  }
+
+  /**
+   * K12 优先、大学可选：对已按相关性排好序的候选按层截断。
+   * - 纯 K12 或纯大学池：顺序与结果不变（不做任何跨层替换）；
+   * - 混合池：大学层节点最多占 universityShare（上限至少 2 个名额），K12 优先占位；
+   *   若 K12 候选不足以填满 limit，剩余名额再回补给被限额挡下的大学层节点。
+   */
+  _applyK12FirstOrder(list, limit, options = {}) {
+    const total = Math.max(0, Number(limit) || 0);
+    if (!Array.isArray(list) || !list.length || total <= 0) return [];
+    const share = Number.isFinite(options.universityShare)
+      ? options.universityShare
+      : PBLPathBuilder.K12_RECALL_PRIORITY.universityCandidateShare;
+    const uniFlags = list.map(n => this._isUniversityLayerNode(n));
+    const k12Count = uniFlags.filter(u => !u).length;
+    if (k12Count === 0 || k12Count === list.length) return list.slice(0, total);
+    const uniCap = Math.max(2, Math.floor(total * share));
+    const out = [];
+    const skippedUni = [];
+    let uniUsed = 0;
+    for (let i = 0; i < list.length && out.length < total; i++) {
+      if (uniFlags[i]) {
+        if (uniUsed >= uniCap) { skippedUni.push(list[i]); continue; }
+        uniUsed++;
+      }
+      out.push(list[i]);
+    }
+    for (let i = 0; i < skippedUni.length && out.length < total; i++) out.push(skippedUni[i]);
+    return out;
+  }
+
+  /** 按「K12 优先、大学可选」裁剪 final matched，mandatory 节点始终锁定并保持原有相对顺序。 */
+  _trimMatchedK12First(matched = [], limit = 0) {
+    const list = Array.isArray(matched) ? matched : [];
+    const total = Math.max(0, Number(limit) || 0);
+    if (!list.length || total <= 0) return [];
+    const locked = list.filter(n => n && n._manualSelected);
+    const lockedIds = new Set(locked.map(n => n.id));
+    const rest = list.filter(n => !lockedIds.has(n.id));
+    const picked = this._applyK12FirstOrder(rest, Math.max(0, total - locked.length), {
+      universityShare: PBLPathBuilder.K12_RECALL_PRIORITY.universityMatchedShare,
+    });
+    const keep = new Set([...locked.map(n => n.id), ...picked.map(n => n.id)]);
+    return list.filter(n => keep.has(n.id)).slice(0, total);
+  }
+
   /** 表单或目标是否锁定小学学段（1–6 年级） */
   _isPrimarySchoolContext(goal, projectSpec = null) {
     const band = this._parseExplicitGradeBand(goal, projectSpec || this._activeProjectSpec);
@@ -866,7 +918,7 @@ class PBLPathBuilder {
 
   /** 默认匹配池：CN 仅 K12（grade 1–12），国际课标保留；大学层按需或全量图谱扩展开启 */
   _isMatchingPoolNode(node, goal) {
-    if (!node || node.isExternal) return false;
+    if (!node || node.isExternal || node.layer === 'external' || String(node.id || '').startsWith('ext-')) return false;
     if (this._shouldExtendFullGraph()) {
       if (!this._passesKnowledgeSourceGate(node)) return false;
       if (!this._passesGradeBandGate(node, goal)) return false;
@@ -881,89 +933,6 @@ class PBLPathBuilder {
     if (node.system !== 'cn') return true;
     if (this._shouldAllowUniversityNodes(goal)) return true;
     return this._isK12Node(node);
-  }
-
-  _getK12Pool(goal, pool = null) {
-    const src = pool || [...this.unifiedIndex.values()];
-    if (this._isAdultOrUniversityContext(goal)) {
-      return src.filter(n => n.system === 'cn' && this._isMatchingPoolNode(n, goal));
-    }
-    return src.filter(n => n.system === 'cn' && this._isK12Node(n) && this._isMatchingPoolNode(n, goal));
-  }
-
-  /** 保底/检索用宽池：窄池不足时并回全科 K12 子图，避免只在 3 个候选里打转 */
-  _getBroadCurriculumPool(goal, narrowPool = [], minSize = 50) {
-    if (this._jevRecallLock && narrowPool?.length) return narrowPool;
-    const archetype = this._resolveArchetype(goal);
-    const allowed = this._getAllowedSubjects(goal, archetype);
-    const subjectGate = (pool) => (allowed?.size
-      ? pool.filter(n => allowed.has(n.subject))
-      : pool);
-    const full = subjectGate(this._getK12Pool(goal));
-    if (!narrowPool?.length) return full;
-    if (narrowPool.length >= minSize) return narrowPool;
-    return this._unionCandidateNodes([narrowPool, full], Math.max(minSize * 4, 400));
-  }
-
-  /**
-   * 确定性 K12 图谱检索：按蓝图 module hints + 项目 domain 从全科图谱子图取节点（LLM 失败时的硬保底）
-   */
-  _rescueFromK12KnowledgeGraph(goal, blueprint, archetype, limit = 8, pool = null, options = {}) {
-    const floorMode = !!options.floorMode;
-    const domains = this._inferProjectDomains(goal);
-    const goalTerms = this._tokenizeGoalTerms(goal);
-    const hintBlob = (blueprint?.schemes || [])
-      .flatMap(s => (s.phases || []).flatMap(p => [...(p.knowledgeHints || []), p.phase, ...(p.steps || [])]))
-      .join(' ');
-    const allowed = this._getAllowedSubjects(goal, archetype);
-    const basePool = (pool?.length >= 30 ? pool : null) || this._getRecallScopePool(
-      goal,
-      this._shouldExtendFullGraph() ? 'full' : 'k12',
-      pool,
-      ['cn']
-    );
-    const specSubjects = this._subjectFilterFromProjectSpec(this._activeProjectSpec);
-    const primaryCtx = this._isPrimarySchoolContext(goal);
-    const k12Pool = basePool
-      .filter(n => this._passesHardNodeGate(n, goal, archetype))
-      .filter(n => !allowed?.size || allowed.has(n.subject))
-      .map(n => {
-        const hintTerms = hintBlob.split(/[、,，\s]+/).filter(h => h.length >= 2);
-        const fuzzy = this._fuzzyScoreNodeForTerms(n, [
-          ...goalTerms,
-          ...hintTerms,
-        ], { goal, blueprint, archetype });
-        return {
-          ...n,
-          _score: fuzzy
-            + (primaryCtx && specSubjects?.includes(n.subject) ? 8 : 0)
-            + (primaryCtx && goalTerms.some(t => t.length >= 2 && this._nodeSearchText(n).includes(t)) ? 4 : 0),
-        };
-      })
-      .filter(n => n._score >= this._relevanceKeepThreshold(floorMode))
-      .sort((a, b) => b._score - a._score);
-
-    const picked = [];
-    const seen = new Set();
-    const roles = ['foundation', 'bridge', 'bridge', 'core', 'core', 'core', 'core', 'core'];
-
-    k12Pool.forEach(n => {
-      if (picked.length >= limit || seen.has(n.id)) return;
-      seen.add(n.id);
-      picked.push({
-        ...n,
-        confidence: Math.max(0.58, 0.85 - picked.length * 0.04),
-        matchReason: 'K12全科图谱检索回退',
-        pblRole: roles[picked.length] || 'core',
-        _rescuedFromK12: true,
-      });
-    });
-
-    const cleaned = this._purgeCurriculumNoise(picked, goal);
-    if (cleaned.length) {
-      console.warn('[PBL] K12图谱硬保底匹配:', cleaned.map(n => n.name).join('、'));
-    }
-    return cleaned.slice(0, limit);
   }
 
   /**
@@ -1011,6 +980,44 @@ class PBLPathBuilder {
      } catch (err) {
        // 增强索引不可用时静默降级，PBL 拆解照常工作
        console.warn('[PBL] 统一增强索引不可用（降级为原逻辑）:', err);
+     }
+   }
+
+   /**
+    * 大学层中文课程信息 overlay（data/pbl/university-enrichment.json）。
+    * 只作用于 _isUniversityNode() 判定的大学节点，补齐中文描述、学科/领域中文标签、
+    * 中文课程要点与主题词；不改原始英文 definition，也不影响 K12 节点。
+    * 失败时静默降级为原有英文描述，召回与分析照常工作。
+    */
+   async _applyUniversityEnrichment() {
+     if (this._universityEnrichmentApplied) return;
+     try {
+       const resp = await fetch('./data/pbl/university-enrichment.json?v=20261227-uni-zh');
+       if (!resp.ok) return;
+       const data = await resp.json();
+       if (data.scope && data.scope !== 'university') throw new Error(`scope 不符: ${data.scope}`);
+       const overlay = data.nodes || {};
+       let patched = 0, missing = 0;
+       this.unifiedIndex.forEach((n, id) => {
+         if (!this._isUniversityNode(n)) return;
+         const e = overlay[id];
+         if (!e) { missing++; return; }
+         n.definition_zh = String(e.definition_zh || '').replace(/\s+/g, ' ').trim();
+         n.subject_label = String(e.subject_label || '').trim();
+         n.domain_label = String(e.domain_label || '').trim();
+         const existingCp = Array.isArray(n.curriculum_points) ? n.curriculum_points : [];
+         const overlayCp = Array.isArray(e.curriculum_points) ? e.curriculum_points : [];
+         n.curriculum_points = [...new Set([...existingCp, ...overlayCp].map(x => String(x).trim()).filter(Boolean))].slice(0, 4);
+         const existingTags = Array.isArray(n.tags) ? n.tags : [];
+         const overlayTags = Array.isArray(e.tags) ? e.tags : [];
+         n.tags = [...new Set([...existingTags, ...overlayTags].map(x => String(x).trim()).filter(Boolean))].slice(0, 6);
+         n.curriculumEnriched = true;
+         patched++;
+       });
+       this._universityEnrichmentApplied = true;
+       console.log(`[PBL] ✅ 大学层中文课程信息: ${patched} 节点${missing ? `, 未覆盖 ${missing}` : ''}`);
+     } catch (err) {
+       console.warn('[PBL] 大学层中文课程信息不可用（降级为原英文描述）:', err);
      }
    }
 
@@ -1321,6 +1328,11 @@ class PBLPathBuilder {
       grade: node.grade,
       difficulty: node.difficulty,
       definition: typeof node.definition === 'string' ? node.definition.slice(0, 400) : '',
+      definition_zh: typeof node.definition_zh === 'string' ? node.definition_zh.slice(0, 200) : '',
+      subject_label: node.subject_label || '',
+      domain_label: node.domain_label || '',
+      curriculumEnriched: !!node.curriculumEnriched,
+      tags: (node.tags || []).slice(0, 6),
       key_concepts: (node.key_concepts || []).slice(0, 8),
       prerequisites: (node.prerequisites || []).slice(0, 8),
       extends: (node.extends || []).slice(0, 4),
@@ -1536,12 +1548,62 @@ class PBLPathBuilder {
   }
 
   /** 中文 PBL 目标分词：无空格时不能用 split，否则候选排序与关键词降级都会失效 */
+  _isConceptTerm(term) {
+    return term.length >= 2 && term.length <= 32 && !/^(?:设计|制作|完成|确定|选择|分析|数据|实验|探究|研究|调查|调研|项目|方案|模型|方法|原理|基础|初步|应用|综合|实践|操作|记录|结果|对比|比较|验证|测量|处理|报告|展示|结构|材料|系统|过程|特点|概念|认识|利用|方向|计算|使用|关系|阶段|变化|描述|收集|传播|形成|阅读|运用|知识|能力|制作方法|实验验证|数据处理|规律|解释|说明|校园|学校|社区|家庭|社会|背景|介绍|观察|成果|比较分析|作品|步骤|任务|环境|常见|综合应用)$/.test(term);
+  }
+
+  // 按本地课标标题做最长匹配，保留括号内的细分概念（如凸透镜、中位数）。
+  // 按索引实例和规模缓存，避免每个候选都重新扫描全库。
+  _conceptTerms(text) {
+    const index = this.unifiedIndex;
+    if (this._conceptIndex !== index || this._conceptSize !== index.size) {
+      const terms = new Set();
+      for (const node of index.values()) {
+        if (node.isExternal || node.layer === 'external' || String(node.id || '').startsWith('ext-')) continue;
+        const name = String(node.name || '').toLowerCase();
+        for (const term of [name, ...name.split(/[（）()、/与及]/)]) {
+          if (this._isConceptTerm(term.trim())) terms.add(term.trim());
+        }
+      }
+      this._conceptLexicon = terms;
+      this._conceptIndex = index;
+      this._conceptSize = index.size;
+      this._conceptCache = new Map();
+    }
+    const raw = String(text || '').toLowerCase();
+    if (this._conceptCache.has(raw)) return this._conceptCache.get(raw);
+    const found = new Set();
+    for (let i = 0; i < raw.length; i++) {
+      for (let len = Math.min(32, raw.length - i); len >= 2; len--) {
+        const term = raw.slice(i, i + len);
+        if (!this._conceptLexicon.has(term)) continue;
+        if (/[a-z0-9]/.test(term[0]) && /[a-z0-9]/.test(raw[i - 1] || '')) continue;
+        if (/[a-z0-9]$/.test(term) && /[a-z0-9]/.test(raw[i + len] || '')) continue;
+        found.add(term);
+        i += len - 1;
+        break;
+      }
+    }
+    // 仅在操作和对象同时出现时把项目语言改写为课程概念。
+    if (/分析[^，。；\n]{0,12}数据|数据分析|统计分析/.test(raw)) found.add('数据分析');
+    if (/收集[^，。；\n]{0,12}数据|数据采集/.test(raw)) found.add('数据的收集');
+    if (/求平均|平均值|平均数/.test(raw)) found.add('均值');
+    if (/(绘制|制作|绘出|画出).{0,8}(折线|条形|扇形)统计图/.test(raw)) found.add('数据的描述');
+    for (const genre of ['议论文', '记叙文']) {
+      if (new RegExp(`(?:撰写|写作|写|创作)[^，。；]{0,8}${genre}`).test(raw)) found.add(`${genre}写作`);
+    }
+    if (/对照组|控制变量|单一变量/.test(raw)) found.add('控制变量');
+    if (/抽样调查|随机抽取|抽取样本/.test(raw)) found.add('抽样');
+    if (this._conceptCache.size >= 128) this._conceptCache.clear();
+    const out = [...found];
+    this._conceptCache.set(raw, out);
+    return out;
+  }
+
   _tokenizeGoalTerms(goal) {
     const raw = String(goal || '').trim().toLowerCase();
-    const split = raw.split(/[\s,，、;；：:.!?！？\n]+/).filter(w => w.length >= 2);
-    if (split.length > 1) return [...new Set(split)];
-    const g = split[0] || raw;
-    const terms = new Set();
+    const g = raw.match(/【任务】\s*([^\n【]+)/)?.[1] || raw;
+    const terms = new Set(this._conceptTerms(g));
     const lex = [
       '火箭', '导弹', '发射', '抛体', '抛物', '弹道', '空气动力', '推进', '燃料', '推进剂',
       '牛顿', '动量', '力学', '受力', '运动', '加速度', '能量', '守恒', '冲量',
@@ -1555,11 +1617,14 @@ class PBLPathBuilder {
       '垃圾', '分类', '回收', '环保', '社区', '调查', '问卷', '访谈', '废弃物', '治理',
       '自动驾驶', '小车', '循迹', '巡线', '避障', '传感', '电机', '控制', '调试', '机器人'
     ];
-    lex.forEach(w => { if (g.includes(w)) terms.add(w); });
-    // 领域词典命中足够时不再用二字随机切分，避免「设计并」等噪声匹配无关课标
-    if (terms.size < 4) {
-      const cjk = g.replace(/[^\u4e00-\u9fff]/g, '');
-      for (let i = 0; i < cjk.length - 1; i++) terms.add(cjk.slice(i, i + 2));
+    lex.forEach(w => {
+      if (this._isConceptTerm(w) && g.includes(w) && ![...terms].some(t => t.includes(w))) terms.add(w);
+    });
+    // 未登录词保留完整短语，不拼接标点两侧的字，也不让随机二元组累积得分。
+    for (const phrase of g.split(/[\s,，、;；：:.。!?！？｜]+/)) {
+      if (phrase.length <= 10 && this._isConceptTerm(phrase) && ![...terms].some(t => phrase.includes(t))) {
+        terms.add(phrase);
+      }
     }
     if (typeof PBLTopicAnchors !== 'undefined') {
       (PBLTopicAnchors.inferTopicKnowledgeAnchors(goal).recallTerms || [])
@@ -1742,15 +1807,7 @@ class PBLPathBuilder {
   /** 学科限制：表单显式指定优先；光伏/能源测算等类型锁定物理+数学+地学，避免「能量」误召回生物 */
   _getAllowedSubjects(goal, archetype = null) {
     const specSubjects = this._subjectFilterFromProjectSpec(this._activeProjectSpec);
-    if (specSubjects?.length) {
-      const set = new Set(specSubjects);
-      // 道法/心理 PBL 常需语文写作、数学统计作支撑课标，保底召回时一并纳入
-      if (set.has('politics') || set.has('psychology')) {
-        set.add('chinese');
-        set.add('math');
-      }
-      return set;
-    }
+    if (specSubjects?.length) return new Set(specSubjects);
     if (this._isEnergyAnalysisGoal(goal)) {
       return new Set(['physics', 'math', 'science', 'geography', 'chinese', 'info-tech']);
     }
@@ -1791,22 +1848,21 @@ class PBLPathBuilder {
     const hints = new Set();
     const add = (s) => {
       const t = String(s || '').trim();
-      if (t.length >= 2) hints.add(t);
+      if (this._isConceptTerm(t)) hints.add(t);
     };
-    if (blueprint?.deliverable) add(blueprint.deliverable);
+    if (blueprint?.deliverable) this._conceptTerms(blueprint.deliverable).forEach(add);
     if (blueprint?.knowledgeChain) {
       String(blueprint.knowledgeChain).split(/[→、,，\s]+/).forEach(add);
     }
-    (blueprint?.schemes || []).forEach(s => (s.phases || []).forEach(p => {
+    const scheme = blueprint?.schemes?.find(s => s.id === blueprint.recommendedSchemeId) || blueprint?.schemes?.[0];
+    (scheme?.phases || []).forEach(p => {
       (p.knowledgeHints || []).forEach(add);
-      add(p.phase);
-      add(p.deliverable);
-      (p.steps || []).forEach(step => {
-        String(step).match(/[\u4e00-\u9fff]{2,12}/g)?.forEach(add);
-      });
-    }));
-    if (this._archetypeEngine) {
-      this._archetypeEngine.blueprintModules(blueprint).forEach(m => (m.hints || []).forEach(add));
+      if (!blueprint._knowledgeSeedsDerived) {
+        this._conceptTerms([p.phase, ...(p.steps || []), p.deliverable].join(' ')).forEach(add);
+      }
+    });
+    for (const m of blueprint?.subsystems || []) {
+      [...this._asArray(m.keywords), ...this._asArray(m.knowledgeHints)].forEach(add);
     }
     (archetype?.modules || []).forEach(m => (m.hints || []).forEach(add));
     return [...hints];
@@ -1821,59 +1877,26 @@ class PBLPathBuilder {
     const scheme = (bp.schemes || []).find(s => s.id === bp.recommendedSchemeId) || bp.schemes[0];
     if (!scheme?.phases?.length) return bp;
 
-    const goalTerms = this._tokenizeGoalTerms(goal);
-    const domains = this._inferProjectDomains(goal);
-    const domainKw = domains.flatMap(d => d.keywords || []);
-    const g = String(goal || '');
-    const sciExtra = /实验|降解|菌|染料|培养|对照|变量|探究/.test(g)
-      ? ['对照实验', '控制变量', '科学探究', '微生物', '生态系统', '环境污染', '数据处理', '统计图表']
-      : [];
-    const civicExtra = /问卷|调查|欺凌|情绪|倡议/.test(g)
-      ? ['问卷调查', '抽样', '情绪', '公民', '规则', '权利义务']
-      : [];
-    const stop = /^(进行|完成|围绕|设计|本阶段|实验|研究|各种|选择|合适|撰写|编制|绘制|测量|统计|开展|落实|任务|步骤)$/;
-
-    (scheme.phases || []).forEach(phase => {
-      const seeds = new Set((phase.knowledgeHints || []).map(h => String(h).trim()).filter(h => h.length >= 2));
-      const blob = [
-        phase.phase,
-        phase.deliverable,
-        ...(phase.steps || []),
-        ...(phase.tools || []),
-      ].join(' ');
-
-      goalTerms.forEach(t => { if (t.length >= 2) seeds.add(t); });
-      (blob.match(/[\u4e00-\u9fa5]{2,8}/g) || []).forEach(w => {
-        if (!stop.test(w)) seeds.add(w);
-      });
-
-      if (/文献|调研|背景|菌种|确定|假设/.test(blob)) {
-        ['微生物', '真菌', '文献'].forEach(t => seeds.add(t));
+    // 阶段之间不复制种子；备选方案、工具名、通用动作都不是课程需求。
+    // 优先保留模型给出的阶段知识词；步骤文本里的课标词只作少量补位，
+    // 且过滤“矩阵、时间、进行”等检索噪声，避免挤掉模型判断。
+    const genericHint = /^(?:学科|测试|进行|矩阵|时间|变量|角度|顺序|序列|位置|距离|状态|类型|特征|参数|公式|满足|完全|定义|规范|信息|主题|表达|提纲|分配|记录|颜色|长度|幅度|进度|要求|标准|结果|内容|方式|过程|问题|答案|作品|活动|任务|步骤|环节|阶段|项目|方案|设计|制作|实验|数据|分析|观察|测量)$/;
+    scheme.phases.forEach(phase => {
+      const own = [...new Set(this._asStringArray(phase.knowledgeHints)
+        .map(h => String(h).trim())
+        .filter(h => this._isConceptTerm(h) && !genericHint.test(h)))];
+      const titleTerms = this._conceptTerms([phase.phase, phase.deliverable].join(' '));
+      const stepTerms = this._conceptTerms((phase.steps || []).join(' '));
+      const seeds = new Set(own);
+      const supplementCap = own.length ? 2 : 6;
+      let added = 0;
+      for (const term of [...titleTerms, ...stepTerms]) {
+        if (added >= supplementCap || seeds.size >= 6) break;
+        if (!this._isConceptTerm(term) || genericHint.test(term) || seeds.has(term)) continue;
+        seeds.add(term);
+        added += 1;
       }
-      if (/变量|对照|设计|实验|培养|接种/.test(blob)) {
-        ['控制变量', '对照实验', '培养基', '无菌操作'].forEach(t => seeds.add(t));
-      }
-      if (/数据|统计|吸光|浓度|测量|处理|图表|曲线/.test(blob)) {
-        ['数据处理', '统计图表', '溶液', '浓度', '溶液浓度'].forEach(t => seeds.add(t));
-      }
-      if (/结论|报告|降解|环境|污染|倡议/.test(blob)) {
-        ['环境污染', '生态系统', '物质循环', '降解'].forEach(t => seeds.add(t));
-      }
-      if (/问卷|访谈|调查|样本|抽样/.test(blob)) {
-        ['问卷调查', '抽样', '数据分析'].forEach(t => seeds.add(t));
-      }
-      if (/情绪|心理|共情|欺凌|同伴/.test(blob)) {
-        ['情绪', '心理健康', '共情'].forEach(t => seeds.add(t));
-      }
-      if (/规则|权利|法治|责任|公民/.test(blob)) {
-        ['法治', '权利义务', '公民'].forEach(t => seeds.add(t));
-      }
-
-      [...sciExtra, ...civicExtra, ...domainKw].forEach(t => {
-        if (g.includes(t.slice(0, 2)) || blob.includes(t.slice(0, 2))) seeds.add(t);
-      });
-
-      phase.knowledgeHints = [...seeds].filter(h => h.length >= 2).slice(0, 6);
+      phase.knowledgeHints = [...seeds];
     });
 
     bp._knowledgeSeedsDerived = true;
@@ -1884,24 +1907,60 @@ class PBLPathBuilder {
     return this._getPBLAnalyzeUrl().replace(/\/analyze$/, '/embed');
   }
 
-  async _loadPBLEmbeddings() {
-    if (this._embeddingsLoaded) return this.pblEmbeddingsMap;
-    this._embeddingsLoaded = true;
-    try {
-      const resp = await fetch('./data/pbl/node-embeddings.json');
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      const map = new Map();
-      (data.nodes || []).forEach(({ id, e }) => {
-        if (id && Array.isArray(e) && e.length) map.set(id, e);
-      });
-      this.pblEmbeddingsMap = map;
-      this.pblEmbedDim = data.dim || (map.values().next().value?.length || 0);
-      this.pblEmbedModel = data.model || '';
-      console.log(`[PBL] 📐 课标向量索引: ${map.size} 节点, dim=${this.pblEmbedDim}, model=${this.pblEmbedModel || '?'}`);
-    } catch (e) {
-      console.warn('[PBL] 课标向量索引未加载（将仅用关键词召回）:', e.message);
-      this.pblEmbeddingsMap = null;
+  /** 大学层向量分片：只在召回池真的含大学层节点时加载，避免 K12 项目多拉 20+MB。 */
+  _needsUniversityEmbeddings(pool) {
+    return Array.isArray(pool) && pool.some(n => this._isUniversityNode(n));
+  }
+
+  async _loadPBLEmbeddings(options = {}) {
+    const needsUniversity = !!(options.university
+      || (options.pool && this._needsUniversityEmbeddings(options.pool)));
+    if (!this._embeddingsLoaded) {
+      this._embeddingsLoaded = true;
+      try {
+        const resp = await fetch('./data/pbl/node-embeddings.json');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const map = new Map();
+        (data.nodes || []).forEach(({ id, e }) => {
+          if (id && Array.isArray(e) && e.length) map.set(id, e);
+        });
+        this.pblEmbeddingsMap = map;
+        this.pblEmbedDim = data.dim || (map.values().next().value?.length || 0);
+        this.pblEmbedModel = data.model || '';
+        console.log(`[PBL] 📐 课标向量索引: ${map.size} 节点, dim=${this.pblEmbedDim}, model=${this.pblEmbedModel || '?'}`);
+      } catch (e) {
+        console.warn('[PBL] 课标向量索引未加载（将仅用关键词召回）:', e.message);
+        this.pblEmbeddingsMap = null;
+      }
+    }
+    if (needsUniversity && this.pblEmbeddingsMap && !this._universityEmbeddingsLoaded) {
+      this._universityEmbeddingsLoaded = true;
+      try {
+        const resp = await fetch('./data/pbl/node-embeddings-university.json');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        // 不同模型/维度的余弦没有意义，宁可整片跳过，也不与主索引混用。
+        if (data.model !== this.pblEmbedModel) {
+          throw new Error(`模型不匹配: 主索引=${this.pblEmbedModel}, 分片=${data.model}`);
+        }
+        if (Number(data.dim) !== Number(this.pblEmbedDim)) {
+          throw new Error(`维度不匹配: 主索引=${this.pblEmbedDim}, 分片=${data.dim}`);
+        }
+        if (data.scope && data.scope !== 'university') {
+          throw new Error(`分片范围不符: ${data.scope}`);
+        }
+        let added = 0;
+        (data.nodes || []).forEach(({ id, e }) => {
+          if (!id || !Array.isArray(e) || e.length !== this.pblEmbedDim) return;
+          if (this.pblEmbeddingsMap.has(id)) return;
+          this.pblEmbeddingsMap.set(id, e);
+          added++;
+        });
+        console.log(`[PBL] 📐 大学层向量分片: +${added} 节点（合计 ${this.pblEmbeddingsMap.size}）, model=${this.pblEmbedModel}`);
+      } catch (e) {
+        console.warn('[PBL] 大学层向量分片未加载（仅用其余召回通道）:', e.message);
+      }
     }
     return this.pblEmbeddingsMap;
   }
@@ -1970,7 +2029,19 @@ class PBLPathBuilder {
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-      return data.vector || null;
+      const vector = data.vector || null;
+      if (vector?.length) {
+        // 向量空间必须与索引完全一致。同维不同模型的余弦没有意义，宁可跳过向量通道。
+        if (this.pblEmbedModel && data.model && data.model !== this.pblEmbedModel) {
+          console.warn(`[PBL] query embed 模型不匹配: 索引=${this.pblEmbedModel}, 查询=${data.model}，跳过向量通道`);
+          return null;
+        }
+        if (this.pblEmbedDim && vector.length !== this.pblEmbedDim) {
+          console.warn(`[PBL] query embed 维度不匹配: 索引=${this.pblEmbedDim}, 查询=${vector.length}，跳过向量通道`);
+          return null;
+        }
+      }
+      return vector;
     } catch (e) {
       console.warn('[PBL] query embed 失败:', e.message);
       return null;
@@ -1996,7 +2067,7 @@ class PBLPathBuilder {
   }
 
   async _retrieveByVectorSimilarity(pool, goal, blueprint, limit = 80) {
-    await this._loadPBLEmbeddings();
+    await this._loadPBLEmbeddings({ pool });
     const map = this.pblEmbeddingsMap;
     if (!map?.size || !Array.isArray(pool) || !pool.length) return [];
 
@@ -2032,11 +2103,16 @@ class PBLPathBuilder {
     if (!Array.isArray(pool) || !pool.length) return [];
     const q = String(query || '').trim();
     if (!q) return [];
-    await this._loadPBLEmbeddings();
+    await this._loadPBLEmbeddings({ pool });
     const dim = this.pblEmbedDim || 512;
     const qtext = `检索：${q}${goal ? `\n项目：${String(goal).slice(0, 400)}` : ''}`;
+    const isLocalHash = this.pblEmbedModel === 'local-hash-v1';
     let queryVec = await this._embedPBLQuery(qtext);
-    if (!queryVec?.length) queryVec = this._localHashEmbed(qtext, dim);
+    if (!queryVec?.length) {
+      // 远端模型索引不能与本地 hash 查询向量混算，查询失败时只保留词项评分。
+      if (!isLocalHash) return [];
+      queryVec = this._localHashEmbed(qtext, dim);
+    }
     const useStored = this.pblEmbeddingsMap?.size > 0 && queryVec.length === dim;
     const terms = this._expandSearchTerms(q, goal, this._activeBlueprint, this._resolvedArchetype);
     const scored = [];
@@ -2156,7 +2232,9 @@ class PBLPathBuilder {
 
   _passesHardNodeGate(node, goal, archetype = null) {
     if (!node) return false;
-    if (node.isExternal || node.layer === 'external' || String(node.id || '').startsWith('ext-')) return true;
+    if (node.isExternal || node.layer === 'external') return true;
+    // 部分导入的 ext- 节点缺少 isExternal；不能将它们当作课内候选或先修。
+    if (String(node.id || '').startsWith('ext-')) return false;
     if (!this._shouldAllowUniversityNodes(goal) && this._isUniversityNode(node)) return false;
     if (!this._passesKnowledgeSourceGate(node)) return false;
     if (!this._passesGradeBandGate(node, goal)) return false;
@@ -3303,7 +3381,7 @@ class PBLPathBuilder {
   _getNodeIrrelevanceReason(node, goal, domains, archetype) {
     if (!node) return '空节点';
     if (node._manualSelected) return null;
-    if (node.isExternal || node.layer === 'external' || String(node.id || '').startsWith('ext-')) return null;
+    if (node.isExternal || node.layer === 'external') return null;
     if (!this._passesHardNodeGate(node, goal, archetype)) {
       if (!this._shouldAllowUniversityNodes(goal) && this._isUniversityNode(node)) return '大学层默认排除';
       if (archetype && this._isArchetypeBanned(node, archetype)) return '原型禁用';
@@ -3376,69 +3454,21 @@ class PBLPathBuilder {
     };
   }
 
-  _applyOutputCurriculumFloor(outputAudit, goal, archetype, pool, meta = {}) {
-    const min = this._getMinMatchedFloor(archetype);
-    const profile = this._getPBLGoalProfile(goal);
-    const matched = outputAudit.matched || [];
-    const graphNodes = outputAudit.graphData?.nodes || [];
-    const curriculumNodes = graphNodes.filter(n => n.layer !== 'external' && !n.isExternal);
-    const coreLayer = curriculumNodes.filter(n => n.layer === 'matched').length;
-    if (matched.length >= min && coreLayer >= min && curriculumNodes.length >= min) return outputAudit;
-
-    let floor = this._guaranteeCurriculumFloor(
-      matched,
-      goal,
-      this._getBroadCurriculumPool(goal, pool, min * 4),
-      archetype,
-      profile.maxMatched,
-      outputAudit.complex,
-      meta.projectBlueprint
-    );
-    if (floor.length < min) {
-      floor = this._guaranteeCurriculumFloor(
-        [],
-        goal,
-        this._getK12Pool(goal),
-        archetype,
-        profile.maxMatched,
-        outputAudit.complex,
-        meta.projectBlueprint
-      );
-    }
-    if (floor.length < min) return outputAudit;
-
-    const graphData = this._buildRichMainlineGraph(
-      floor,
-      meta.pathOrderIds || [],
-      goal,
-      meta.dependsOnLinks || [],
-      outputAudit.external || []
-    );
-    const capped = this._capGraphNodes(graphData, PBLPathBuilder.PBL_MAX_GRAPH_NODES);
-    const mainline = this._getMainlinePath(capped);
-    console.warn(`[PBL] 课内知识点不足 ${min}，已保底补齐:`, floor.map(n => n.name).join('、'));
-    return {
-      ...outputAudit,
-      matched: mainline.length ? mainline : floor,
-      graphData: capped,
-      relevanceAudit: {
-        ...outputAudit.relevanceAudit,
-        floorApplied: true,
-        floorCount: floor.length,
-      },
-    };
-  }
-
   _nodeEmbedText(node) {
     if (!node) return '';
     const name = this._resolveNodeDisplayName(node);
     const en = String(node.name_en || '').trim();
     const def = String(node.definition || node.description || '').replace(/\s+/g, ' ').slice(0, 280);
+    // 大学层中文增强：中文描述、课程要点、中文学科/领域标签与主题词一并进入向量文本，
+    // 与 _applyUniversityEnrichment() 的 overlay 同源；K12 无这些字段，文本保持不变。
+    const defZh = String(node.definition_zh || '').replace(/\s+/g, ' ').slice(0, 160);
     const cp = (node.curriculum_points || []).slice(0, 4).join(' ');
-    const subj = this._subjectLabel(node.subject) || node.subject || '';
+    const subj = node.subject_label || this._subjectLabel(node.subject) || node.subject || '';
+    const domain = String(node.domain_label || '').slice(0, 24);
     const tags = (node.tags || []).slice(0, 6).join(' ');
     const grade = node.gradeLabel || (node.grade > 0 ? `G${node.grade}` : (node.isUniversity ? '大学' : ''));
-    return [name, en && en !== name ? en : '', def, cp, tags, subj ? `学科:${subj}` : '', grade].filter(Boolean).join(' | ');
+    return [name, en && en !== name ? en : '', def, defZh, cp, tags,
+      domain ? `领域:${domain}` : '', subj ? `学科:${subj}` : '', grade].filter(Boolean).join(' | ');
   }
 
   _resolveNodeDisplayName(node) {
@@ -3465,11 +3495,13 @@ class PBLPathBuilder {
   _nodeSearchText(node) {
     const cp = (node.curriculum_points || []).join(' ');
     const tags = (node.tags || []).join(' ');
-    const subj = this._subjectLabel(node.subject) || '';
+    const subj = node.subject_label || this._subjectLabel(node.subject) || '';
     const parts = [
       node.name || node.name_zh || '',
       node.name_en || '',
       node.definition || node.description || '',
+      node.definition_zh || '',
+      node.domain_label || '',
       (node.key_concepts || []).join(' '),
       cp,
       tags,
@@ -3513,36 +3545,31 @@ class PBLPathBuilder {
   _fuzzyScoreNodeForTerms(node, terms, context = {}) {
     if (!node || !terms?.length) return 0;
     const { goal = '', blueprint = null, archetype = null } = context;
-    const name = String(node.name || '');
+    const name = String(node.name || '').toLowerCase();
     const text = this._nodeSearchText(node);
-    let score = 0;
-    terms.forEach((term) => {
-      const t = String(term || '').trim();
-      if (!t || t.length < 2) return;
-      const tl = t.toLowerCase();
-      const nl = name.toLowerCase();
-      if (nl === tl) score += 40;
-      else if (nl.includes(tl)) score += 22;
-      else {
-        const overlap = this._nameBigramOverlap(name, t);
-        if (overlap >= 0.5) score += Math.round(16 * overlap);
-        else if (text.includes(tl)) score += 10;
-        else if (overlap >= 0.25) score += 7;
-      }
-      (node.key_concepts || []).forEach((kc) => {
-        if (String(kc).includes(t)) score += 8;
-      });
-      (node.curriculum_points || []).forEach((cp) => {
-        if (String(cp).includes(t)) score += 6;
-      });
-    });
-    if (goal) {
-      score += this._scoreUniversalRelevance(node, goal, blueprint, null, archetype) * 0.35;
+    const concepts = new Set((node.key_concepts || []).map(t => String(t).toLowerCase()));
+    const parts = new Set(name.split(/[（）()、/与及]/).map(t => t.trim()));
+    const scores = [];
+    // 每个词只计最强证据。长课标原文、重复条款和学科偏好不能单独把节点推上来。
+    const unique = new Set(terms.map(t => String(t).trim().toLowerCase()));
+    for (const term of unique) {
+      if (term.length < 2 || (context.automatic && !this._isConceptTerm(term))) continue;
+      if (name === term) scores.push(48);
+      else if (parts.has(term)) {
+        // 「用杠杆制作天平，比较质量」：操作依据优先于测量对象；短词嵌入长词不是等价概念。
+        const applied = goal.includes(`用${term}`) || goal.includes(`依据${term}`) || goal.includes(`根据${term}`);
+        scores.push(applied ? 40 : 34);
+      } else if (name.includes(term)) scores.push(context.automatic && term.length === 2 ? 16 : 22 + Math.min(10, term.length * 2));
+      else if (concepts.has(term)) scores.push(20);
+      else if (text.includes(term)) scores.push(term.length >= 3 ? 15 : 9);
+      else if (term.length >= 4 && this._nameBigramOverlap(name, term) >= 0.65) scores.push(12);
     }
-    if (node.subject && this._subjectFilterFromProjectSpec(this._activeProjectSpec)?.includes(node.subject)) {
-      score += 5;
-    }
-    return score;
+    if (!scores.length) return 0;
+    scores.sort((a, b) => b - a);
+    const prior = goal ? this._scoreUniversalRelevance(node, goal, blueprint, null, archetype) : 0;
+    return scores[0] + Math.min(12, (scores[1] || 0) * 0.35 + (scores[2] || 0) * 0.2)
+      + Math.min(6, prior * 0.25);
+
   }
 
   _getRecallScopePool(goal, scope = 'k12', basePool = null, selectedSystems = ['all'], projectSpec = null) {
@@ -3600,7 +3627,7 @@ class PBLPathBuilder {
       );
     if (!terms.length) return [];
     const scope = options.scope || (this._shouldExtendFullGraph(options.projectSpec) ? 'full' : 'k12');
-    const pool = options.pool?.length
+    const pool = Array.isArray(options.pool)
       ? options.pool
       : this._getRecallScopePool(
         options.goal || '',
@@ -3611,16 +3638,32 @@ class PBLPathBuilder {
       );
     const minScore = options.minScore ?? 8;
     const limit = options.limit ?? 30;
+    const automatic = Array.isArray(queryOrTerms);
+    const context = { ...options, automatic };
     const scored = pool
-      .map((n) => ({ ...n, _score: this._fuzzyScoreNodeForTerms(n, terms, options) }))
-      .filter((n) => n._score >= minScore)
-      .sort((a, b) => b._score - a._score);
-    const matchReason = options.matchReason || '关键词模糊检索';
-    return this._compactCandidateNodes(scored, limit).map((n, i) => ({
+      .filter(n => !automatic || this._passesHardNodeGate(n, options.goal, options.archetype))
+      .map(n => {
+        const raw = this._fuzzyScoreNodeForTerms(n, terms, context);
+        const uni = this._isUniversityLayerNode(n);
+        return { n, score: raw, rankScore: uni ? raw * PBLPathBuilder.K12_RECALL_PRIORITY.universityRankPenalty : raw, uni };
+      })
+      .filter(row => row.score >= minScore)
+      .sort((a, b) => b.rankScore - a.rankScore
+        || Number(a.uni) - Number(b.uni)
+        || a.n.id.localeCompare(b.n.id));
+    // K12 优先、大学可选：混合池里 K12 排前、大学层按比例封顶；纯 K12 / 纯大学池保持原结果。
+    const ordered = this._applyK12FirstOrder(
+      scored.map(({ n, score }) => ({ ...n, _fuzzyScore: score })),
+      limit
+    );
+    // 内部传递完整课标与先修信息；仅在 UI 输出时压缩。
+    const top = this._unionCandidateNodes([ordered], limit);
+    const display = automatic ? top : this._compactCandidateNodes(top, limit);
+    return display.map((n, i) => ({
       ...n,
       confidence: Math.max(0.55, 0.92 - i * 0.02),
-      matchReason,
-      _fuzzyScore: n._score,
+      matchReason: options.matchReason || '关键词模糊检索',
+      _fuzzyScore: top[i]._fuzzyScore,
     }));
   }
 
@@ -3628,9 +3671,9 @@ class PBLPathBuilder {
     const threshold = 0.20;
     const anchor = 0.70;
     const ranked = (scored || [])
-      .filter(s => Number.isFinite(Number(s?.noul)))
+      .filter(s => s?.id && s.noul != null && Number(s.noul) >= 0 && Number(s.noul) <= 1)
       .map(s => ({ ...s, noul: Number(s.noul) }))
-      .sort((a, b) => b.noul - a.noul);
+      .sort((a, b) => b.noul - a.noul || a.id.localeCompare(b.id));
     const maxBy = new Map();
     for (const row of ranked) {
       const subject = String(row.subject || '');
@@ -3641,7 +3684,7 @@ class PBLPathBuilder {
     return ranked.filter(s => subjects.includes(String(s.subject || '')) && s.noul >= threshold).slice(0, 16);
   }
 
-  async _jevCatalogRecall(goal, blueprint, activeSystems) {
+  async _jevCatalogRecall(goal, blueprint, activeSystems, pool = [...this.unifiedIndex.values()]) {
     const spec = this._activeProjectSpec;
     const band = this._gradeBandFromProjectSpec(spec);
     if (!band?.explicit || !activeSystems?.includes('cn')) return null;
@@ -3650,8 +3693,9 @@ class PBLPathBuilder {
     if (!task) return null;
     const deliverable = String(blueprint?.deliverable || '').trim();
     const items = [];
-    this.unifiedIndex.forEach((node) => {
-      if (node.system !== 'cn') return;
+    pool.forEach((node) => {
+      if (node.system !== 'cn' || !this._isMatchingPoolNode(node, goal)
+        || !this._passesHardNodeGate(node, goal, this._resolvedArchetype)) return;
       const grade = parseInt(node.grade, 10) || 0;
       if (grade < band.minGrade || grade > band.maxGrade) return;
       const name = String(node.name || '').trim();
@@ -3685,7 +3729,11 @@ class PBLPathBuilder {
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || data.fallback) throw new Error(data.reason || data.error || `recall ${resp.status}`);
-          (data.scores || []).forEach(s => scores.push(s));
+          const requested = new Map(chunk.map(item => [item.id, item]));
+          for (const s of data.scores || []) {
+            const item = requested.get(s?.id);
+            if (item) scores.push({ ...item, noul: s.noul });
+          }
         } finally {
           clearTimeout(timer);
         }
@@ -3702,6 +3750,64 @@ class PBLPathBuilder {
     if (!nodes.length) return null;
     console.info('[PBL] Jev 召回学科', [...new Set(kept.map(s => s.subject))].join(','), kept.map(s => `${s.name}:${s.noul.toFixed(2)}`).join('、'));
     return nodes.map(n => ({ ...n, matchReason: 'Jev目录召回', confidence: 0.8 }));
+  }
+
+  // 加权倒数排名：各通道的原始分数量纲不同。同一通道同一 ID 只投一票。
+  _rankRecallChannels(pool, channels, limit, options = {}) {
+    const allowed = new Map(pool.map(n => [n.id, n]));
+    const scores = new Map();
+    // 向量通道改用更强的 Qwen3-Embedding-8B 后，在独立中文评测集上纯召回 MRR/Top3 显著优于关键词；
+    // 词项通道权重保持 1，向量通道给 2，且只对题名级明确命中（≥40）保留直通加分，
+    // 避免中等模糊命中压过向量正确召回（实测 30 例独立集 Top3/MRR 提升，旧 14 例 Top1 保持 14/14）。
+    const weights = [1, 1, 2, 0.5];
+    channels.forEach((rows, channel) => {
+      const seen = new Set();
+      for (const row of rows || []) {
+        if (!allowed.has(row.id) || seen.has(row.id)) continue;
+        seen.add(row.id);
+        // 完整题名或细分概念的明确命中不能被宽泛的领域候选挤出。
+        const direct = channel === 0 && row._fuzzyScore >= 40 ? 0.12 : 0;
+        const vote = weights[channel] / (10 + seen.size);
+        scores.set(row.id, (scores.get(row.id) || 0) + vote + direct);
+      }
+    });
+    // K12 优先、大学可选：纯 K12/纯大学池完全保持原排序；混合池里大学层节点按乘子降权，
+    // 同分时 K12 在前，且大学层名额按比例封顶（K12 不足时才回补）。
+    const hasK12 = pool.some(n => !this._isUniversityLayerNode(n));
+    const hasUni = pool.some(n => this._isUniversityLayerNode(n));
+    const penalty = hasK12 && hasUni
+      ? (Number.isFinite(options.universityRankPenalty)
+        ? options.universityRankPenalty
+        : PBLPathBuilder.K12_RECALL_PRIORITY.universityRankPenalty)
+      : 1;
+    const ranked = [...scores.entries()].map(([id, score]) => {
+      const node = allowed.get(id);
+      const uni = this._isUniversityLayerNode(node);
+      return { node, uni, score: uni ? score * penalty : score };
+    }).sort((a, b) => b.score - a.score
+      || Number(a.uni) - Number(b.uni)
+      || a.node.id.localeCompare(b.node.id));
+    return this._applyK12FirstOrder(ranked.map(r => r.node), limit, options);
+  }
+
+  _directConceptFallback(goal, blueprint, archetype, pool) {
+    // 地点或主题联想只能拓宽候选，不能在服务中断时单独变成已确认知识点。
+    const raw = String(goal || '').toLowerCase();
+    const task = raw.match(/【任务】\s*([^\n【]+)/)?.[1] || raw;
+    const terms = new Set([
+      ...this._conceptTerms(task),
+      ...this._tokenizeGoalTerms(task).filter(t => task.includes(t)),
+      ...this._collectBlueprintHints(blueprint),
+    ].map(t => t.toLowerCase()).filter(t => this._isConceptTerm(t)));
+    const hits = this._autonomousKeywordRecall(goal, blueprint, archetype, { pool, minScore: 24 });
+    const covered = new Set();
+    return hits.flatMap(n => {
+      const title = n.name.toLowerCase();
+      const evidence = [...terms].filter(t => title.includes(t.toLowerCase()) && !covered.has(t));
+      if (!evidence.length) return [];
+      evidence.forEach(t => covered.add(t));
+      return [{ ...n, pblRole: 'core', matchReason: `主线关键词回退：${evidence.join('、')}` }];
+    });
   }
 
   _autonomousKeywordRecall(goal, blueprint, archetype, options = {}) {
@@ -3823,15 +3929,19 @@ class PBLPathBuilder {
     const s = String(step || '');
     if (!s || s.length < 8) return 0;
     let score = 0;
-    if (/\d+(\.\d+)?\s*(cm|mm|m|ml|g|kg|℃|°|分钟|小时|天|日|次|人|题|页|张|帧|行|列|条|份|组|点|字|mw|kwh|度)/i.test(s)) score += 3;
+    // 计量单位：含动手项目常见的「秒/元/%/根/粒/位」等，否则「3根皮筋、1分钟、1元」这类步骤会被误判为空话
+    if (/\d+(\.\d+)?\s*(cm|mm|m|ml|l|g|kg|℃|°|秒|分钟|小时|天|日|周|月|年|次|遍|人|名|位|题|页|张|帧|行|列|条|份|组|点|字|根|粒|颗|枚|本|套|盒|杯|轮|场|首|元|角|块|%|岁|mw|kwh|db|hz|度)/i.test(s)) score += 3;
     if (/\d+[\-–~至]\d+/.test(s)) score += 2;
     if (/≥|≤|不少于|不超过|精确到|至少|至多/.test(s)) score += 2;
     if (/表格|清单|名单|记录表|台账|草图|立面|平面|BOM|问卷|提纲|甘特|量规|检查表|数据表|照片|截图|附录|折线图|示意图|柱状|条形图?|饼图|扇形|分类表|对照表|时间轴|脚本|倡议书?|情景剧|海报|采访|模型|因子|假设|论证|测算表/.test(s)) score += 2;
-    if (/填写|绘制|称量|测量|焊接|切割|打磨|组装|编程|调试|访谈|统计|撰写|编写|设计|标注|拍照|排演|排练|录制|导出|打印|查阅|计算|测绘|调查|分析|整理|录入|估算|对比|归纳|列出|找出|制定/.test(s)) score += 1;
+    // 具体动作词：命中越多越像可执行步骤；单个动作只 +1，两个及以上 +2（避免「一句含一个动词」的精确步骤被判空话）
+    const actionHits = (s.match(/填写|绘制|称量|测量|焊接|切割|打磨|组装|制作|搭建|拼装|粘贴|固定|拉紧|松开|命名|标记|记录|编程|调试|访谈|提问|采访|统计|撰写|编写|设计|标注|拍照|拍摄|剪辑|演奏|演唱|展示|讲述|说明|投票|交换|分类|排序|分配|测试|验证|修改|改进|优化|排演|排练|录制|导出|打印|查阅|计算|测绘|调查|分析|整理|录入|估算|对比|归纳|列出|找出|制定|示范|讲解|讨论|确认|检查|校对/g) || []).length;
+    if (actionHits) score += Math.min(2, actionHits);
     if (/正确率|占比|百分比|比例|薄弱|短板|优先级|成因|渠道|承诺|流程/.test(s)) score += 1;
     if (/面积×|效率×|日照|用电|减排|碳排放|收益|电价|辐射|光电|屋顶|碳足迹/.test(s)) score += 1;
     if (PBLPathBuilder.HOLLOW_STEP_RE.test(s)) score -= 4;
-    if (/^(选择|确定|了解|学习|掌握|认识|编写基础)/.test(s)) score -= 2;
+    // 仅当“选择/确定…”后没有任何数字/量词时才视为空泛开头；带参数的方案选择是具体步骤
+    if (/^(选择|确定|了解|学习|掌握|认识|编写基础)/.test(s) && !/\d/.test(s)) score -= 2;
     return score;
   }
 
@@ -5038,62 +5148,6 @@ class PBLPathBuilder {
     return this._pickStemBalancedCandidates(relevant, maxCount, domains, goal);
   }
 
-  _rebalanceStemMatched(matched, goal, candidatePool, limit) {
-    const domains = this._inferProjectDomains(goal);
-    if (!domains.length || !this._isStemProjectGoal(goal) || !matched.length) return matched;
-
-    let list = [...matched];
-    const maxCalc = Math.max(0, Math.floor(list.length * 0.15));
-    const maxLaw = Math.max(1, Math.floor(list.length * 0.25));
-    const maxMath = Math.max(1, Math.floor(list.length * 0.22));
-    const count = (fn) => list.filter(fn).length;
-    const seen = () => new Set(list.map(n => n.id));
-
-    const replaceOne = (predicate) => {
-      const idx = list.findIndex(predicate);
-      if (idx < 0) return;
-      const pool = candidatePool
-        .filter(n => !seen().has(n.id))
-        .map(n => ({
-          ...n,
-          _score: this._scoreNodeForGoal(n, this._tokenizeGoalTerms(goal), null, true, domains, goal)
-        }));
-      const alt = this._pickStemBalancedCandidates(pool, 1, domains, goal)[0];
-      if (!alt) return;
-      list.splice(idx, 1, alt);
-    };
-
-    while (count(n => this._isQuantitativeCalcNode(n)) > maxCalc) {
-      replaceOne(n => this._isQuantitativeCalcNode(n));
-      if (!candidatePool.length) break;
-    }
-    while (count(n => this._isConservationLawNode(n)) > maxLaw) {
-      replaceOne(n => this._isConservationLawNode(n));
-      if (!candidatePool.length) break;
-    }
-    while (count(n => n.subject === 'math') > maxMath) {
-      replaceOne(n => n.subject === 'math');
-      if (!candidatePool.length) break;
-    }
-    ['chemistry', 'info-tech'].forEach(subj => {
-      if (list.some(n => n.subject === subj)) return;
-      const pool = candidatePool
-        .filter(n => !seen().has(n.id) && n.subject === subj)
-        .map(n => ({
-          ...n,
-          _score: this._scoreNodeForGoal(n, this._tokenizeGoalTerms(goal), null, true, domains, goal)
-        }));
-      const alt = this._pickStemBalancedCandidates(pool, 1, domains, goal)[0];
-      if (!alt) return;
-      let dropIdx = list.findIndex(n => this._isConservationLawNode(n));
-      if (dropIdx < 0) dropIdx = list.findIndex(n => this._isQuantitativeCalcNode(n));
-      if (dropIdx < 0 && list.length >= limit) dropIdx = list.length - 1;
-      if (dropIdx >= 0) list[dropIdx] = alt;
-      else list.push(alt);
-    });
-    return list.slice(0, limit);
-  }
-
   _pickDiverseCandidates(scored, maxCount, subjects) {
     const sorted = [...scored].sort((a, b) => (b._score || 0) - (a._score || 0));
     const picked = [];
@@ -5113,11 +5167,139 @@ class PBLPathBuilder {
   }
 
   _parseMatchIndex(m, candidatesLen) {
-    let idx = m.index;
-    if (idx == null && m.nodeIndex != null) idx = m.nodeIndex;
-    if (typeof idx === 'string' && idx.trim() !== '') idx = parseInt(idx, 10);
+    // remove 可能是 [{index:"[3]"}]、["[3]"] 或 [3]，统一取出编号。
+    const raw = (typeof m === 'number' || typeof m === 'string') ? m : (m?.index ?? m?.nodeIndex);
+    let idx;
+    if (typeof raw === 'number') {
+      idx = raw;
+    } else if (typeof raw === 'string') {
+      // 提示词要求模型照抄 [n] 原编号，输出可能是 "[3]"、"3"、"（3）" 等；只接受纯编号形式。
+      const hit = raw.trim().match(/^[\[\(（【]?\s*(\d+)\s*[\]\)）】]?$/);
+      idx = hit ? Number(hit[1]) : NaN;
+    } else {
+      return -1;
+    }
     if (!Number.isInteger(idx) || idx < 0 || idx >= candidatesLen) return -1;
     return idx;
+  }
+
+  /** 模型有时把“保留”项也放进 remove 数组并在 reason 里写明保留；这种条目不能删。 */
+  _isExplicitKeepReason(reason) {
+    const s = String(reason || '');
+    if (/^\s*(?:保留|建议保留|应保留|予以保留)(?:[，,。:：\s]|该|此|$)/.test(s)) return true;
+    if (/保留更贴合|应保留更贴合/.test(s)) return false;
+    if (/(?:^|[，。；,;\s])(?:应|建议|予以|须|需要)(?:剔除|删除|移除|去掉)/.test(s)) return false;
+    return /(?:必须|应该?|需|须|要|予以)保留|不可剔除|不能剔除|不应剔除|缺之(?:无法|不能)|必要组成部分|符合[^。；]{0,16}保留标准/.test(s);
+  }
+
+  /** 核心主题保护：节点名称与项目目标/驱动问共享非泛化双字词时，视为同题节点，LLM 审核不得剔除。 */
+  _coreTopicProtectedIds(goal, nodes = []) {
+    const text = [
+      goal,
+      this._activeBlueprint?.drivingQuestion,
+      this._activeProjectSpec?.task,
+    ].filter(Boolean).join(' ');
+    if (!text) return new Set();
+    const stop = new Set([
+      '学习', '活动', '设计', '制作', '数据', '记录', '问题', '项目', '探究', '分析', '报告',
+      '表达', '观察', '认识', '理解', '运用', '解决', '完成', '小学', '初中', '高中', '跨学科',
+      '年级', '主题', '研究', '测试', '实验', '方法', '知识', '能力', '过程', '结果', '方案',
+      '内容', '作品', '材料', '生活', '社会', '任务', '成果', '展示', '交流', '合作', '评价',
+      '反思', '应用', '基础', '概念', '原理', '现象', '特征', '结构', '功能', '变化', '关系',
+      '作用', '影响', '目标', '要求', '标准', '时间', '空间', '数量', '比例', '单位', '工具',
+      '物品', '物体', '环境', '资源', '系统', '模型', '信息', '数字', '图像', '图表', '文字',
+      '语言', '公式', '计算', '测量', '统计', '判断', '选择', '比较', '分类', '说明', '解释',
+      '描述', '计划', '实施', '使用', '操作', '处理', '收集', '整理', '控制', '运行', '绘制',
+      '阅读', '书写', '创作', '展示', '分享', '保护', '利用', '开发', '建设', '生产', '服务',
+      '视频', '照片', '模型', '实体', '手工', '作品', '演出', '音乐会', '实验室', '小小',
+    ]);
+    const countOccurrences = (haystack, needle) => {
+      let count = 0;
+      let from = 0;
+      while (true) {
+        const at = haystack.indexOf(needle, from);
+        if (at < 0) break;
+        count++;
+        from = at + needle.length;
+      }
+      return count;
+    };
+    const ids = new Set();
+    for (const node of nodes || []) {
+      if (!node || node.isExternal || node.layer === 'external') continue;
+      const name = String(node.name || '').replace(/[（）()：:、，,。·\s]/g, '');
+      if (name.length < 2) continue;
+      let hit = false;
+      // 1) 与项目文本共享三字以上词组（如“一次函数”“水火箭”）
+      for (let i = 0; i < name.length - 2 && !hit; i++) {
+        const tri = name.slice(i, i + 3);
+        if (stop.has(tri.slice(0, 2)) || stop.has(tri.slice(1, 3))) continue;
+        if (text.includes(tri)) hit = true;
+      }
+      // 2) 共享非泛化双字主题词，且在目标中出现两次以上（如“声音”）
+      for (let i = 0; i < name.length - 1 && !hit; i++) {
+        const gram = name.slice(i, i + 2);
+        if (stop.has(gram)) continue;
+        if (countOccurrences(text, gram) >= 2) hit = true;
+      }
+      if (hit) ids.add(node.id);
+    }
+    return ids;
+  }
+
+  /** 从 goal 的 "mandatory:id1,id2" 段或 projectSpec.mandatoryNodeIds 提取用户指定必选节点 ID。 */
+  _extractMandatoryNodeIds(goal, spec = null) {
+    const ids = [];
+    const push = (raw) => {
+      String(raw || '').split(/[,，、;；\s]+/).forEach(part => {
+        const id = part.trim();
+        if (id && !ids.includes(id)) ids.push(id);
+      });
+    };
+    if (Array.isArray(spec?.mandatoryNodeIds)) spec.mandatoryNodeIds.forEach(push);
+    const text = String(goal || '');
+    const re = /(?:^|[｜|;；\s])mandatory\s*[:：]\s*([^｜|\n]+)/ig;
+    let m;
+    while ((m = re.exec(text))) push(m[1]);
+    return ids;
+  }
+
+  /** 用户指定节点强制纳入 matched：不受 LLM 审核、配额与先修回流限制。 */
+  _mergeMandatoryNodes(stage2, goal) {
+    const ids = this._extractMandatoryNodeIds(goal, this._activeProjectSpec);
+    const info = { requested: ids, added: [], alreadyPresent: [], missing: [] };
+    if (!ids.length || !stage2) return info;
+    const rejected = new Set(stage2.rejectedIds || []);
+    ids.forEach(id => {
+      const idx = stage2.matched.findIndex(n => n.id === id);
+      if (idx >= 0) {
+        stage2.matched[idx] = {
+          ...stage2.matched[idx],
+          _manualSelected: true,
+          matchReason: stage2.matched[idx].matchReason || '用户指定必选(mandatory)',
+        };
+        info.alreadyPresent.push(id);
+        return;
+      }
+      const node = this.unifiedIndex.get(id);
+      if (!node) {
+        info.missing.push(id);
+        return;
+      }
+      stage2.matched.push({
+        ...node,
+        pblRole: 'core',
+        confidence: 1,
+        matchReason: '用户指定必选(mandatory)',
+        _manualSelected: true,
+      });
+      rejected.delete(id);
+      info.added.push(id);
+    });
+    stage2.rejectedIds = [...rejected];
+    if (info.added.length) console.warn('[PBL] mandatory 指定节点纳入:', info.added.join(', '));
+    if (info.missing.length) console.warn('[PBL] mandatory 节点不存在于索引:', info.missing.join(', '));
+    return info;
   }
 
   _mapMatchedEntries(result, candidates, complex, minConf, goal = '', archetype = null) {
@@ -5175,95 +5357,6 @@ class PBLPathBuilder {
       });
   }
 
-  /** 按项目类型提供课标外知识点候选池（LLM 未返回时回退） */
-  _fallbackExternalPool(goal) {
-    if (this._isEnergyAnalysisGoal(goal)) {
-      return [
-        { name: '光伏发电量估算模型', reason: '面积×转换效率×有效日照时数的简化模型，课本较少系统讲授' },
-        { name: '电力碳排放因子', reason: '减排效益测算需查阅区域电网排放因子，课标外常用数据' },
-        { name: '投资回收期测算', reason: '收益分析中的简易经济评价方法，超出常规课标深度' },
-      ];
-    }
-    if (this._isChemistryInquiryGoal(goal)) {
-      if (this._getChemistryAnalysisProfile(goal).mixed) {
-        return [
-          { name: '滴定管/移液管读数与润洗规范', reason: '定量滴定操作的器皿使用细节，课标实验较少展开' },
-          { name: '硝酸银标准溶液的配制与保存', reason: '沉淀滴定实验的关键试剂准备，需课外实验指导' },
-          { name: '电导率仪温度补偿与校准', reason: '电导率法测定须控制温度影响，仪器操作超出课本' },
-          { name: '食堂/汤水取样卫生与代表性', reason: '真实样品取样规范，食品安全与数据代表性需额外说明' },
-        ];
-      }
-      return [
-        { name: '厨房化学实验安全操作', reason: '加热、称量、取用调味品的安全要点，课标较少单独讲授' },
-        { name: '家用电子秤读数与误差', reason: '厨房称量工具的使用与读数规则，实践必需但课标外' },
-        { name: '食品包装标签上的钠/盐含量解读', reason: '联系生活情境理解浓度标注，课本通常不展开' },
-      ];
-    }
-    const pools = {
-      'consumer-decision': [
-        { name: '全生命周期用车成本（TCO）', reason: '课标未系统讲授购车全成本模型，但家庭选车决策必需' },
-        { name: '新能源汽车购置补贴与税费政策', reason: '政策直接影响购车成本，需查阅课外政策资料' },
-        { name: '车辆保值率与残值评估', reason: '二手残值是选车重要维度，课本通常不涉及' },
-      ],
-      'engineering': [
-        { name: '工程安全与操作规范', reason: '实验/制作环节的安全规程，课标无专项条目但落地必需' },
-        { name: '原型测试与故障排查', reason: '工程迭代调试方法超出课本但项目实施必需' },
-        { name: '用户需求访谈与场景分析', reason: '以用户为中心的设计方法，课本较少展开' },
-      ],
-      'scientific-inquiry': [
-        { name: '实验伦理与数据真实性', reason: '科学探究中的伦理与记录规范，课标提及较少' },
-        { name: '不确定度与误差传播', reason: '测量结果可信度评估，超出常规课标深度' },
-        { name: '科学论文式报告结构', reason: '规范撰写探究报告，需课外方法论补充' },
-      ],
-      'social-inquiry': [
-        { name: '问卷信效度检验', reason: '调查工具质量保障，课标较少系统讲授' },
-        { name: '访谈伦理与知情同意', reason: '田野调查伦理要求，需课外补充' },
-        { name: '数据可视化叙事', reason: '用图表讲故事的技能，超出常规统计课标' },
-      ],
-      'humanities-literary': [
-        { name: '文学批评与互文阅读', reason: '深化文本解读的批评视角，课标外拓展' },
-        { name: '朗诵与舞台表现技巧', reason: '口头展示与情感表达，课本较少展开' },
-        { name: '版权与引用规范', reason: '创作与发表中的版权意识，需课外补充' },
-      ],
-      'creative-media': [
-        { name: '版式与视觉层次设计', reason: '专业排版原则，课标信息技术较少深入' },
-        { name: '受众分析与传播策略', reason: '面向受众的创意传播，课本较少涉及' },
-        { name: '数字作品版权与授权', reason: '发布作品时的版权合规，需课外了解' },
-      ],
-      'business-economics': [
-        { name: '市场调研抽样方法', reason: '商业调研中的抽样设计，课标外但实践必需' },
-        { name: '盈亏平衡与现金流', reason: '简易商业测算模型，课本通常不单独讲授' },
-        { name: '品牌定位与卖点提炼', reason: '营销策划中的定位方法，需课外补充' },
-      ],
-      'study-trip': [
-        { name: '遗址博物馆田野观察记录法', reason: '研学需结构化记录文物史迹观察，课标写作较少专项训练' },
-        { name: '目的地自然人文概况调研框架', reason: '研学路线设计需整合区域地理与人文背景，课本分散讲授' },
-        { name: '研学行程风险评估表', reason: '研学活动中的风险管理，课标无专项条目' },
-      ],
-      'life-planning': [
-        { name: '行程风险与应急预案', reason: '活动策划中的风险管理，课标无专项条目' },
-        { name: '团队协作与分工机制', reason: '项目分工与协作方法，课本较少系统讲授' },
-        { name: '时间管理与里程碑', reason: '项目进度管控，课外项目管理常识' },
-      ],
-      'health-life': [
-        { name: '健康行为改变模型', reason: '行为干预的理论框架，超出常规健康课标' },
-        { name: '可穿戴设备与健康监测', reason: '数字化健康追踪工具，课本较少涉及' },
-        { name: '健康传播与同伴影响', reason: '健康倡议的传播策略，需课外补充' },
-      ],
-      'labor-practice': [
-        { name: '工具安全与操作规范', reason: '劳动实践中的安全要点，需专项课外指导' },
-        { name: '过程记录与反思日志', reason: '劳动教育中的反思性记录方法' },
-        { name: '成果评价量规（Rubric）', reason: '评价劳动成果的标准化工具，课标外常用' },
-      ],
-      'general': [
-        { name: '跨学科资料检索与引用', reason: '整合多来源信息并规范引用，课标较少系统讲授' },
-        { name: '项目迭代与复盘方法', reason: 'PDCA 式改进流程，指导落地但课标外' },
-        { name: '成果展示与答辩表达', reason: '公开汇报技巧，PBL 展示必需但课标外' },
-      ],
-    };
-    return pools[this._classifyProjectType(goal)] || pools.general;
-  }
-
   /** 课标外知识点：优先工程注册表按模块绑定，禁止通用套话兜底 */
   _ensureExternalNodes(external, goal, matched, projectBlueprint, archetype = null) {
     const max = this._externalLimit(goal);
@@ -5303,11 +5396,8 @@ class PBLPathBuilder {
         .forEach(addItem);
     }
 
-    if (!list.length) {
-      this._fallbackExternalPool(goal).forEach(addItem);
-    }
-
-    return list.slice(0, max);
+    // 缺少具体项目依据时允许为空，不按项目类别填入通用技能。
+    return list.filter(n => !matchedNames.includes(n.name)).slice(0, max);
   }
 
   _unionCandidateNodes(lists, maxCount = 50) {
@@ -5321,26 +5411,6 @@ class PBLPathBuilder {
       });
     });
     return out;
-  }
-
-  _retrieveByBlueprintHints(pool, blueprint, archetype, goal, limit = 20) {
-    const hints = new Set();
-    if (this._archetypeEngine) {
-      this._archetypeEngine.blueprintModules(blueprint).forEach(m => (m.hints || []).forEach(h => hints.add(String(h).trim())));
-    }
-    (archetype?.modules || []).forEach(m => (m.hints || []).forEach(h => hints.add(String(h).trim())));
-    (blueprint?.schemes || []).forEach(s => (s.phases || []).forEach(p => (p.knowledgeHints || []).forEach(h => hints.add(String(h).trim()))));
-    const hintArr = [...hints].filter(h => h.length >= 2);
-    if (!hintArr.length) return [];
-    return this._fuzzyMatchKnowledgeNodes(hintArr, {
-      goal,
-      blueprint,
-      archetype,
-      pool,
-      limit,
-      minScore: 9,
-      matchReason: '蓝图 hints 模糊检索',
-    });
   }
 
   _buildSubjectExemplarSummary(candidates, goal, archetype, perSubject = 4) {
@@ -5365,20 +5435,20 @@ class PBLPathBuilder {
       .join('\n');
   }
 
-  _buildMatchCandidateList(goal, pool, projectBlueprint, archetype, filter, profile, domains, maxCount = 80, vectorHits = null) {
+  _buildMatchCandidateList(goal, pool, projectBlueprint, archetype, filter, profile, domains, maxCount = 80) {
     const goalTerms = this._tokenizeGoalTerms(goal);
-    const scored = pool.map(n => ({
-      ...n,
-      _score: this._scoreNodeForGoal(n, goalTerms, filter.subjects, profile.complex, domains, goal),
-    }));
+    // 混合池（含大学层）时大学节点相关性分数按同一乘子降权：K12 优先，大学需明显更相关才排前。
+    const mixedPool = pool.some(n => this._isUniversityLayerNode(n))
+      && pool.some(n => !this._isUniversityLayerNode(n));
+    const penalty = PBLPathBuilder.K12_RECALL_PRIORITY.universityRankPenalty;
+    const scored = pool.map(n => {
+      const raw = this._scoreNodeForGoal(n, goalTerms, filter.subjects, profile.complex, domains, goal);
+      const adj = mixedPool && this._isUniversityLayerNode(n) && raw > 0 ? raw * penalty : raw;
+      return { ...n, _score: adj };
+    });
     const lists = [];
 
-    if (vectorHits?.length) {
-      lists.push(vectorHits.slice(0, Math.ceil(maxCount * 0.55)));
-    }
-
-    const hintHits = this._retrieveByBlueprintHints(pool, projectBlueprint, archetype, goal, Math.ceil(maxCount * 0.4));
-    if (hintHits.length) lists.push(hintHits);
+    // 这里只排学科、原型和领域候选，向量及蓝图概念在独立通道计票。
 
     if (archetype && this._archetypeEngine) {
       const modulePicks = this._archetypeEngine.pickCandidates(
@@ -5398,92 +5468,42 @@ class PBLPathBuilder {
 
     lists.push([...scored].sort((a, b) => (b._score || 0) - (a._score || 0)).slice(0, maxCount));
     const merged = this._unionCandidateNodes(lists, maxCount);
-    if (merged.length >= Math.min(12, maxCount)) return merged;
-    return this._unionCandidateNodes([merged, scored.sort((a, b) => (b._score || 0) - (a._score || 0))], maxCount);
+    // K12 优先、大学可选：混合候选里按相关性排序后给大学层节点设占比上限；纯 K12 池结果不变。
+    const ranked = this._applyK12FirstOrder(merged, maxCount);
+    if (ranked.length >= Math.min(12, maxCount)) return ranked;
+    return this._applyK12FirstOrder(
+      this._unionCandidateNodes([ranked, scored.sort((a, b) => (b._score || 0) - (a._score || 0))], maxCount),
+      maxCount
+    );
   }
 
   _resolveMatchCandidate(m, candidates) {
     const idx = this._parseMatchIndex(m, candidates.length);
-    if (idx >= 0) return candidates[idx];
-    const name = String(m.name || m.nodeName || m.knowledgeName || '').trim();
+    const name = String(m?.name || m?.nodeName || m?.knowledgeName || '').trim();
+    if (idx >= 0 && (!name || name === candidates[idx].name)
+      && (!m.subject || m.subject === candidates[idx].subject)) return candidates[idx];
     if (!name) return null;
-    const exact = candidates.find(c => c.name === name);
-    if (exact) return exact;
-    const partial = candidates.find(c => c.name.includes(name) || name.includes(c.name));
-    return partial || null;
-  }
-
-  /** 提案名与图谱节点的对齐打分 */
-  _scoreProposalLink(node, proposal, goal, blueprint, archetype) {
-    if (!node || !proposal) return -99;
-    const pname = String(proposal.name || '').trim();
-    const nname = String(node.name || '').trim();
-    let score = this._scoreUniversalRelevance(node, goal, blueprint, null, archetype);
-    if (nname === pname) score += 25;
-    else if (nname.includes(pname) || pname.includes(nname)) score += 14;
-    else {
-      const ptokens = pname.split(/[、，,（）()\s]+/).filter(t => t.length >= 2);
-      ptokens.forEach(t => {
-        if (nname.includes(t)) score += 6;
-        else if (this._nodeSearchText(node).includes(t)) score += 2;
-      });
-    }
-    const pSubj = proposal.subject;
-    if (pSubj && node.subject === pSubj) score += 5;
-    const gHint = parseInt(proposal.gradeHint, 10);
-    const gNode = parseInt(node.grade, 10) || 0;
-    if (gHint >= 1 && gHint <= 12 && gNode > 0 && Math.abs(gNode - gHint) <= 1) score += 4;
-    return score;
-  }
-
-  /** 提案名称同义词扩展（对齐课标节点名） */
-  _proposalNameVariants(name) {
-    const base = String(name || '').trim();
-    if (!base) return [];
-    const variants = new Set([base]);
-    const pairs = [
-      ['降解', '分解'], ['微生物', '真菌'], ['真菌', '微生物'],
-      ['对照实验', '控制变量'], ['控制变量', '对照实验'],
-      ['科学探究', '探究'], ['环境污染', '污染'], ['物质循环', '循环'],
-      ['溶液浓度', '浓度'], ['数据处理', '统计'], ['问卷调查', '调查'],
-    ];
-    pairs.forEach(([a, b]) => {
-      if (base.includes(a)) variants.add(base.replace(a, b));
-      if (base.includes(b)) variants.add(base.replace(b, a));
-    });
-    return [...variants].filter(v => v.length >= 2);
+    // 兼容只返回名称的模型，但绝不拿项目相关性代替提案本身的匹配证据。
+    const exact = candidates.filter(c => c.name === name && (!m.subject || m.subject === c.subject));
+    if (exact.length === 1) return exact[0];
+    if (!this._isConceptTerm(name)) return null;
+    const parts = candidates.filter(c => (!m.subject || m.subject === c.subject)
+      && c.name.split(/[（）()、/与及]/).includes(name));
+    return parts.length === 1 ? parts[0] : null;
   }
 
   /** 候选池 index 选配 → 已对齐节点（主路径） */
   _proposedIndexesToLinked(proposals, candidates, goal, blueprint, archetype = null) {
-    const roles = ['foundation', 'bridge', 'bridge', 'core', 'core', 'core', 'core', 'core'];
     const linked = [];
     const seen = new Set();
 
     (proposals || []).forEach((p) => {
-      const idx = typeof p.index === 'number' ? p.index : parseInt(p.index, 10);
-      let node = null;
-      let linkMethod = '候选index';
-
-      if (Number.isInteger(idx) && idx >= 0 && idx < candidates.length) {
-        node = candidates[idx];
-      } else {
-        const pname = String(p.name || '').trim();
-        if (!pname) return;
-        const variants = this._proposalNameVariants(pname);
-        for (const v of variants) {
-          const exact = candidates.find(c => c.name === v && this._passesHardNodeGate(c, goal, archetype));
-          if (exact) { node = exact; linkMethod = '名称回退'; break; }
-          const partial = candidates.filter(c => this._passesHardNodeGate(c, goal, archetype)
-            && (c.name.includes(v) || v.includes(c.name)));
-          if (partial.length === 1) { node = partial[0]; linkMethod = '子串回退'; break; }
-        }
-        if (!node) return;
-      }
-
+      const node = this._resolveMatchCandidate(p, candidates);
       if (!node || !this._passesHardNodeGate(node, goal, archetype) || seen.has(node.id)) return;
+      const idx = candidates.indexOf(node);
+      const linkMethod = idx === this._parseMatchIndex(p, candidates.length) ? '候选index' : '唯一名称匹配';
       seen.add(node.id);
-      const role = p.role || roles[linked.length] || 'core';
+      const role = p.role || 'core';
       linked.push({
         ...node,
         confidence: Math.min(0.94, 0.76 + Math.min(0.18, (parseFloat(p.confidence) || 0.85) * 0.14)),
@@ -5495,88 +5515,6 @@ class PBLPathBuilder {
     });
 
     return linked;
-  }
-
-  /**
-   * 将模型提案的知识点名称对齐到 unifiedIndex / 候选池
-   * @returns {{ linked: object[], unlinked: object[] }}
-   */
-  _linkProposedToGraph(proposals, goal, pool, blueprint, archetype = null) {
-    const roles = ['foundation', 'bridge', 'bridge', 'core', 'core', 'core', 'core', 'core'];
-    const linked = [];
-    const unlinked = [];
-    const seen = new Set();
-    const searchPool = (pool?.length >= 20 ? pool : null)
-      || this._getBroadCurriculumPool(goal, pool || [], 80);
-    const minLinkScore = 10;
-
-    (proposals || []).forEach((p, i) => {
-      const pname = String(p.name || '').trim();
-      if (!pname) return;
-
-      let node = null;
-      let linkMethod = '';
-      const nameVariants = this._proposalNameVariants(pname);
-
-      for (const variant of nameVariants) {
-        const exact = searchPool.find(c => c.name === variant && this._passesHardNodeGate(c, goal, archetype));
-        if (exact) {
-          node = exact;
-          linkMethod = variant === pname ? '精确名匹配' : '同义词匹配';
-          break;
-        }
-      }
-
-      if (!node) {
-        for (const variant of nameVariants) {
-          const partials = searchPool
-            .filter(c => this._passesHardNodeGate(c, goal, archetype)
-              && (c.name.includes(variant) || variant.includes(c.name)));
-          if (partials.length === 1) {
-            node = partials[0];
-            linkMethod = '子串匹配';
-            break;
-          }
-          if (partials.length > 1) {
-            node = partials
-              .map(n => ({ n, s: this._scoreProposalLink(n, p, goal, blueprint, archetype) }))
-              .sort((a, b) => b.s - a.s)[0]?.n;
-            linkMethod = '子串消歧';
-            break;
-          }
-        }
-      }
-
-      if (!node) {
-        const scored = searchPool
-          .filter(n => this._passesHardNodeGate(n, goal, archetype))
-          .map(n => ({ n, s: this._scoreProposalLink(n, p, goal, blueprint, archetype) }))
-          .filter(x => x.s >= minLinkScore)
-          .sort((a, b) => b.s - a.s);
-        if (scored.length) {
-          node = scored[0].n;
-          linkMethod = `语义对齐(${scored[0].s})`;
-        }
-      }
-
-      if (node && !seen.has(node.id)) {
-        seen.add(node.id);
-        const role = p.role || roles[linked.length] || 'core';
-        linked.push({
-          ...node,
-          confidence: Math.min(0.94, 0.72 + Math.min(0.2, (parseFloat(p.confidence) || 0.85) * 0.15)),
-          matchReason: p.reason ? `提案：${p.reason}` : `知识点提案对齐：${pname}`,
-          pblRole: ['foundation', 'bridge', 'core'].includes(role) ? role : 'core',
-          _proposedName: pname,
-          _linkMethod: linkMethod,
-          _proposeIndex: i,
-        });
-      } else {
-        unlinked.push(p);
-      }
-    });
-
-    return { linked, unlinked };
   }
 
   async _llmProposeCurriculumStage(goal, projectBlueprint, candidates = []) {
@@ -5597,33 +5535,28 @@ class PBLPathBuilder {
   }
 
   _applyValidateMatchResult(linked, parsed, goal, projectBlueprint, archetype) {
-    const removeIdx = new Set(
-      (parsed.remove || [])
-        .map(r => (typeof r.index === 'number' ? r.index : parseInt(r.index, 10)))
-        .filter(i => Number.isInteger(i) && i >= 0 && i < linked.length)
-    );
+    const removeIdx = new Set(this._asArray(parsed.remove)
+      .map(r => this._parseMatchIndex(r, linked.length)).filter(i => i >= 0));
     const roleMap = new Map(
-      (parsed.roleUpdates || [])
-        .map(r => [typeof r.index === 'number' ? r.index : parseInt(r.index, 10), r.role])
-        .filter(([i]) => Number.isInteger(i))
+      this._asArray(parsed.roleUpdates)
+        .map(r => [this._parseMatchIndex(r, linked.length), r?.role])
+        .filter(([i, role]) => i >= 0 && ['foundation', 'bridge', 'core'].includes(role))
     );
 
-    const indexMap = [];
     const matched = [];
     linked.forEach((n, i) => {
       if (removeIdx.has(i)) return;
-      indexMap.push({ oldIdx: i, id: n.id });
       const role = roleMap.get(i) || n.pblRole || 'core';
       matched.push({ ...n, pblRole: role });
     });
 
-    const idByOldIdx = (idx) => {
-      const hit = indexMap.find(m => m.oldIdx === idx);
-      return hit?.id;
+    const idByOldIdx = index => {
+      const i = this._parseMatchIndex({ index }, linked.length);
+      return removeIdx.has(i) ? undefined : linked[i]?.id;
     };
 
-    let pathOrderIds = (parsed.pathOrder || [])
-      .map(i => idByOldIdx(typeof i === 'number' ? i : parseInt(i, 10)))
+    let pathOrderIds = this._asArray(parsed.pathOrder)
+      .map(idByOldIdx)
       .filter(id => id && matched.some(m => m.id === id));
     if (!pathOrderIds.length) {
       const byRole = (role) => matched.filter(m => (m.pblRole || 'core') === role).map(m => m.id);
@@ -5640,9 +5573,9 @@ class PBLPathBuilder {
     });
 
     const dependsOnLinks = [];
-    (parsed.dependsOn || []).forEach(d => {
-      const src = idByOldIdx(typeof d.source === 'number' ? d.source : parseInt(d.source, 10));
-      const tgt = idByOldIdx(typeof d.target === 'number' ? d.target : parseInt(d.target, 10));
+    this._asArray(parsed.dependsOn).forEach(d => {
+      const src = idByOldIdx(d?.source);
+      const tgt = idByOldIdx(d?.target);
       if (src && tgt && src !== tgt) {
         dependsOnLinks.push({ source: src, target: tgt, type: d.type || 'depends-on' });
       }
@@ -5667,21 +5600,30 @@ class PBLPathBuilder {
       console.warn('[PBL] validate-match 剔除:', [...removeIdx].map(i => linked[i]?.name).filter(Boolean).join('、'));
     }
 
+    const textValue = (value, joiner = ' → ') => {
+      if (Array.isArray(value)) {
+        return value.map(v => {
+          if (v == null) return '';
+          if (typeof v === 'object') return String(v.name || v.title || v.stage || v.phase || '').trim();
+          return String(v).trim();
+        }).filter(Boolean).join(joiner);
+      }
+      return value == null ? '' : String(value).trim();
+    };
     return {
       matched,
       external,
-      techRoute: (parsed.techRoute || '').trim(),
-      knowledgeChain: (parsed.knowledgeChain || '').trim(),
+      techRoute: textValue(parsed.techRoute, '\n'),
+      knowledgeChain: textValue(parsed.knowledgeChain, ' → '),
       pathOrderIds,
       dependsOnLinks,
       projectPhases,
-      rawMatchResult: parsed,
+      rejectedIds: [...removeIdx].map(i => linked[i].id),
     };
   }
 
   async _llmValidateMatchStage(goal, linked, projectBlueprint, bloomProfile, archetype, candidates) {
     const profile = this._getPBLGoalProfile(goal);
-    const complex = profile.complex || !!archetype;
     const linkedLite = (linked || []).map((n, index) => ({
       index,
       id: n.id,
@@ -5690,6 +5632,8 @@ class PBLPathBuilder {
       grade: parseInt(n.grade, 10) || 0,
       role: n.pblRole || 'core',
       reason: n.matchReason || '',
+      definition: this._enrichCandidateForMatch(n).definition,
+      courseInfo: this._enrichCandidateForMatch(n).courseInfo,
       linkMethod: n._linkMethod || '图谱匹配',
     }));
 
@@ -5709,54 +5653,19 @@ class PBLPathBuilder {
       parsed = {};
     }
 
-    let stage = this._applyValidateMatchResult(linked, parsed, goal, projectBlueprint, archetype);
-    const broadCandidates = this._getBroadCurriculumPool(goal, candidates, 80);
-    stage.matched = this._guaranteeCurriculumFloor(
-      stage.matched,
-      goal,
-      broadCandidates,
-      archetype,
-      profile.maxMatched,
-      complex,
-      projectBlueprint
+    const stage = this._applyValidateMatchResult(linked, parsed, goal, projectBlueprint, archetype);
+    stage.matched = this._trimMatchedK12First(
+      this._purgeCurriculumNoise(stage.matched, goal),
+      profile.maxMatched
     );
-    const pruned = this._verifyAndPruneNodes(stage.matched, goal, archetype, '校验后核实').kept;
-    if (pruned.length >= this._getMinMatchedFloor(archetype)) {
-      stage.matched = pruned;
-    }
-    stage.matched = this._purgeCurriculumNoise(stage.matched, goal);
-    stage.matched = this._rebalanceStemMatched(stage.matched, goal, candidates, profile.maxMatched);
     return stage;
   }
 
   /** 主路径：提案 → 图谱对齐 → validate-match；不足则回退 index match */
   async _runCurriculumProposeValidatePipeline(goal, candidates, projectBlueprint, bloomProfile, archetype) {
-    const minNeed = Math.max(this._getMinMatchedFloor(archetype), archetype?.minMatched || 5);
-    const profile = this._getPBLGoalProfile(goal);
-    const domains = this._inferProjectDomains(goal);
-    const broadPool = this._getBroadCurriculumPool(goal, candidates, 120);
-
-    let vectorHits = this._vectorHitCache;
-    if (!vectorHits?.length) {
-      // 召回层突破规则窄池边界：向量召回始终在全量广域池（学科门禁后）执行，
-      // 避免规则预筛 candidates >= 20 时召回被限制在窄池内、漏掉语义相关节点
-      const recallPool = this._getBroadCurriculumPool(goal, [], 0);
-      vectorHits = await this._retrieveByVectorSimilarity(
-        recallPool,
-        goal,
-        projectBlueprint,
-        90
-      );
-      this._vectorHitCache = vectorHits;
-    }
-
-    const proposePool = this._buildMatchCandidateList(
-      goal, candidates, projectBlueprint, archetype,
-      { subjects: [] }, profile, domains, 100, vectorHits
-    );
-    const proposeCandidates = proposePool.length >= 15
-      ? proposePool
-      : this._unionCandidateNodes([proposePool, broadPool, vectorHits || []], 100);
+    // 合并后只保留一份候选顺序；提案、回退和依赖校验共用它，不能再按另一份数组解码。
+    const proposeCandidates = candidates;
+    if (!candidates.length) return this._applyValidateMatchResult([], {}, goal, projectBlueprint, archetype);
 
     if (proposeCandidates.length) {
       console.info('[PBL] propose 候选池:', proposeCandidates.slice(0, 8).map(n => n.name).join('、'));
@@ -5764,35 +5673,17 @@ class PBLPathBuilder {
 
     try {
       const proposed = await this._llmProposeCurriculumStage(goal, projectBlueprint, proposeCandidates);
-      const hasIndexes = (proposed.proposed || []).some(p => {
-        const idx = typeof p.index === 'number' ? p.index : parseInt(p.index, 10);
-        return Number.isInteger(idx) && idx >= 0;
-      });
-
-      let linked = [];
-      if (hasIndexes && proposeCandidates.length) {
-        linked = this._proposedIndexesToLinked(
+      if (!Array.isArray(proposed.proposed)) throw new Error('提案格式错误');
+      if (!proposed.proposed.length) {
+        return this._applyValidateMatchResult([], proposed, goal, projectBlueprint, archetype);
+      }
+      const linked = this._trimMatchedK12First(
+        this._proposedIndexesToLinked(
           proposed.proposed, proposeCandidates, goal, projectBlueprint, archetype
-        );
-        if (linked.length) {
-          console.warn('[PBL] 候选池 index 选配:', linked.map(n => `${n.name}(${n._linkMethod})`).join('、'));
-        }
-      }
-
-      if (!linked.length) {
-        const { linked: nameLinked, unlinked } = this._linkProposedToGraph(
-          proposed.proposed || [], goal, broadPool, projectBlueprint, archetype
-        );
-        linked = nameLinked;
-        if (unlinked.length) {
-          console.warn('[PBL] 提案未对齐图谱:', unlinked.map(p => p.name).join('、'));
-        }
-        if (linked.length) {
-          console.warn('[PBL] 提案名称对齐:', linked.map(n => `${n.name}(${n._linkMethod})`).join('、'));
-        }
-      }
-
-      if (linked.length >= Math.min(3, minNeed)) {
+        ),
+        this._getPBLGoalProfile(goal).maxMatched
+      );
+      if (linked.length) {
         return this._llmValidateMatchStage(
           goal, linked, projectBlueprint, bloomProfile, archetype, candidates
         );
@@ -5804,89 +5695,6 @@ class PBLPathBuilder {
     return this._llmMatchStage(goal, candidates, projectBlueprint, bloomProfile, archetype);
   }
 
-  _rescueCandidatesFromPool(goal, candidates, limit, archetype = null, blueprint = null) {
-    const goalTerms = this._tokenizeGoalTerms(goal);
-    const complex = this._isComplexPBLGoal(goal);
-    const domains = this._inferProjectDomains(goal);
-    if (archetype && this._archetypeEngine) {
-      const pool = candidates.filter(n => {
-        if (!this._meetsArchetypeGrade(n, archetype, goal)) return false;
-        return this._isMainlineRelevant(n, goal, domains, blueprint, archetype, true);
-      });
-      const picked = this._archetypeEngine.pickCandidates(
-        pool, archetype, blueprint, Math.min(limit, archetype.maxMatched || limit), goalTerms,
-        {
-          isBanned: n => this._isArchetypeBanned(n, archetype),
-          meetsGrade: n => this._meetsArchetypeGrade(n, archetype, goal),
-          scoreForModule: (n, m) => this._archetypeEngine.scoreForModule(n, m, goalTerms),
-        }
-      );
-      if (picked.length) {
-        return picked.map((n, i) => ({
-          ...n,
-          confidence: Math.max(0.58, 0.85 - i * 0.04),
-          matchReason: n._moduleLabel ? `模块：${n._moduleLabel}。原型层检索匹配` : '原型层模块检索',
-          pblRole: i < 1 ? 'foundation' : (i < 3 ? 'bridge' : 'core'),
-        }));
-      }
-    }
-    const minScore = archetype ? 3 : (this._isSocialOrCivicInquiryGoal(goal) ? 2 : 4);
-    const withScore = candidates
-      .filter(n => this._isMainlineRelevant(n, goal, domains))
-      .filter(n => !archetype || !this._isArchetypeBanned(n, archetype))
-      .map(n => ({
-        ...n,
-        _score: this._scoreNodeForGoal(n, goalTerms, null, complex, domains, goal)
-      }))
-      .filter(n => n._score >= minScore);
-    const picked = this._pickStemBalancedCandidates(withScore, limit, domains, goal);
-    return picked.map((n, i) => ({
-      ...n,
-      confidence: Math.max(0.55, 0.88 - i * 0.03),
-      matchReason: '主线关键词回退匹配',
-      pblRole: i < 1 ? 'foundation' : (i < 3 ? 'bridge' : 'core')
-    }));
-  }
-
-  /** 主线节点不足时，仅按领域得分补齐，不凑跨学科；所有项目类型至少保底 5 个课内节点 */
-  _ensureMinimumMatched(matched, goal, candidatePool, limit, complex, archetype = null) {
-    const civic = this._isSocialOrCivicInquiryGoal(goal);
-    const min = this._getMinMatchedFloor(archetype);
-    const safeMatched = Array.isArray(matched) ? matched : [];
-    if (safeMatched.length >= min || !candidatePool.length) {
-      return this._assignCoreRoles(safeMatched.slice(0, limit), Math.min(min, safeMatched.length));
-    }
-    const domains = this._asArray(this._inferProjectDomains(goal));
-    const list = [...safeMatched];
-    const seen = new Set(list.map(n => n.id));
-    const domainMin = (complex || civic) ? (civic ? 2 : 6) : 2;
-    const rescued = this._rescueCandidatesFromPool(goal, candidatePool, limit * 2)
-      .filter(n => !seen.has(n.id) && !this._excludeForComplexProject(n))
-      .filter(n => !domains.length || this._scoreNodeForDomains(n, domains) >= domainMin)
-      .sort((a, b) => this._scoreNodeForDomains(b, domains) - this._scoreNodeForDomains(a, domains));
-    let roleIdx = 0;
-    const roles = ['foundation', 'bridge', 'bridge', 'core', 'core'];
-    rescued.forEach(n => {
-      if (list.length >= Math.min(min, limit)) return;
-      if (seen.has(n.id)) return;
-      seen.add(n.id);
-      list.push({
-        ...n,
-        confidence: Math.max(n.confidence || 0.6, 0.62),
-        matchReason: n.matchReason || '主线自动补齐',
-        pblRole: roles[roleIdx++] || 'core'
-      });
-    });
-    if (list.length < min) {
-      this._rescueFromK12KnowledgeGraph(goal, null, archetype, limit, candidatePool).forEach(n => {
-        if (list.length >= min || seen.has(n.id)) return;
-        seen.add(n.id);
-        list.push(n);
-      });
-    }
-    return this._assignCoreRoles(list.slice(0, limit), min);
-  }
-
   _resolvePrerequisiteNames(node) {
     return (node.prerequisites || []).map(pid => {
       const pre = this.unifiedIndex.get(pid);
@@ -5895,13 +5703,28 @@ class PBLPathBuilder {
   }
 
   _enrichCandidateForMatch(node) {
+    // 大学层用中文描述替换英文 definition（审核/选配提示词面向中文项目目标），
+    // 并把课程要点、领域/学科标签、主题词作为独立 courseInfo 字段下发给各阶段提示词，
+    // 避免被 definition 的 60/72/100 字截断吃掉，实现「课标信息加厚」。
+    const uni = !!node.curriculumEnriched;
+    const defZh = uni ? String(node.definition_zh || '').trim() : '';
+    const points = uni ? (node.curriculum_points || []).slice(0, 3) : [];
+    const info = [];
+    if (points.length) info.push(`课程要点:${points.join('；')}`);
+    if (node.subject_label) info.push(`学科:${node.subject_label}`);
+    if (node.domain_label) info.push(`领域:${node.domain_label}`);
+    if (uni && (node.tags || []).length) info.push(`主题词:${(node.tags || []).slice(0, 5).join('、')}`);
     return {
       name: node.name,
       grade: node.grade,
       gradeLabel: node.gradeLabel,
       subject: node.subject,
       systemTag: node.systemTag,
-      definition: node.definition || (node.curriculum_points || []).join(' ').slice(0, 120),
+      definition: defZh || node.definition || (node.curriculum_points || []).join(' ').slice(0, 120),
+      subjectLabel: node.subject_label || '',
+      domainLabel: node.domain_label || '',
+      curriculumPoints: points,
+      courseInfo: info.join(' | '),
       prerequisiteNames: this._resolvePrerequisiteNames(node),
     };
   }
@@ -6011,54 +5834,43 @@ class PBLPathBuilder {
 
   _applyRelevanceVerification(stage2, candidates, removeList = []) {
     if (!removeList.length || !stage2?.matched?.length) return stage2;
-    const removeIdx = new Set(
-      removeList
-        .map(r => (typeof r.index === 'number' ? r.index : parseInt(r.index, 10)))
-        .filter(i => Number.isInteger(i) && i >= 0)
-    );
-    if (!removeIdx.size) return stage2;
-
-    const keptMatched = stage2.matched.filter(n => {
-      const idx = candidates.findIndex(c => c.id === n.id);
-      return idx < 0 || !removeIdx.has(idx);
-    });
+    const rejectedIds = new Set(stage2.rejectedIds || []);
+    for (const r of removeList) {
+      const index = this._parseMatchIndex(r, stage2.matched.length);
+      if (index >= 0) rejectedIds.add(stage2.matched[index].id);
+    }
+    const keptMatched = stage2.matched.filter(n => !rejectedIds.has(n.id));
     const keptIds = new Set(keptMatched.map(n => n.id));
-    const raw = stage2.rawMatchResult || {};
-    const patchedMatched = (raw.matched || []).filter(m => {
-      const idx = this._parseMatchIndex(m, candidates.length);
-      return idx >= 0 && !removeIdx.has(idx);
-    });
     const pathOrderIds = (stage2.pathOrderIds || []).filter(id => keptIds.has(id));
     console.warn('[PBL] verify-relevance 剔除:', removeList.map(r => r.reason || r.index).join('；'));
     return {
       ...stage2,
       matched: keptMatched,
+      rejectedIds: [...rejectedIds],
+      dependsOnLinks: (stage2.dependsOnLinks || []).filter(l => keptIds.has(l.source) && keptIds.has(l.target)),
       pathOrderIds,
-      rawMatchResult: { ...raw, matched: patchedMatched },
     };
   }
 
   async _llmVerifyRelevanceStage(goal, stage2, candidates, archetype = null, projectBlueprint = null) {
     if (!stage2?.matched?.length) return stage2;
 
-    const matchedLite = stage2.matched.map(n => {
-      const idx = candidates.findIndex(c => c.id === n.id);
-      return {
-        index: idx,
-        name: n.name,
-        subject: n.subject,
-        grade: parseInt(n.grade, 10) || 0,
-        reason: n.matchReason || '',
-        role: n.pblRole || 'core',
-      };
-    }).filter(n => n.index >= 0);
+    // 二审使用单一的批内编号，包括不在原筛选池的多路召回项。
+    const matchedLite = stage2.matched.map((n, index) => ({
+      index, id: n.id, name: n.name, subject: n.subject,
+      definition: this._enrichCandidateForMatch(n).definition,
+      courseInfo: this._enrichCandidateForMatch(n).courseInfo,
+      grade: parseInt(n.grade, 10) || 0,
+      reason: n.matchReason || '', role: n.pblRole || 'core',
+    }));
 
     const ruleRemoveIdx = new Set();
     matchedLite.forEach(n => {
-      const node = candidates[n.index];
+      const node = stage2.matched[n.index];
       if (!node || this._passesHardNodeGate(node, goal, archetype)) return;
       ruleRemoveIdx.add(n.index);
     });
+    const coreProtectedIds = this._coreTopicProtectedIds(goal, stage2.matched);
 
     let llmRemove = [];
     try {
@@ -6070,13 +5882,28 @@ class PBLPathBuilder {
       });
       const jsonStr = this._extractJsonObject(response);
       const parsed = JSON.parse(jsonStr);
-      llmRemove = (parsed.remove || []).map(r => ({
-        index: typeof r.index === 'number' ? r.index : parseInt(r.index, 10),
-        reason: r.reason || 'LLM审核剔除',
-      })).filter(r => Number.isInteger(r.index) && r.index >= 0);
+      llmRemove = (parsed.remove || [])
+        .filter(r => !this._isExplicitKeepReason(r?.reason))
+        .map(r => ({
+          index: this._parseMatchIndex(r, matchedLite.length),
+          reason: r?.reason || 'LLM审核剔除',
+        })).filter(r => Number.isInteger(r.index) && r.index >= 0)
+        .filter(r => {
+          const node = stage2.matched[r.index];
+          if (!node || !coreProtectedIds.has(node.id)) return true;
+          console.warn('[PBL] verify-relevance 核心主题保护保留:', node.name);
+          return false;
+        });
       if (parsed.summary) console.warn('[PBL] verify-relevance:', parsed.summary);
     } catch (e) {
       console.warn('[PBL] verify-relevance 失败，仅使用硬门禁:', e.message);
+    }
+
+    // 二审若把全部节点都判为无关，视为模型过度严格，忽略本轮 LLM 剔除（硬门禁照常生效）。
+    if (llmRemove.length && stage2.matched.every((_, idx) =>
+      ruleRemoveIdx.has(idx) || llmRemove.some(r => r.index === idx))) {
+      console.warn('[PBL] verify-relevance 试图剔除全部节点，已忽略本轮 LLM 剔除');
+      llmRemove = [];
     }
 
     const merged = new Map();
@@ -6097,7 +5924,8 @@ class PBLPathBuilder {
       grade: parseInt(n.grade, 10) || 0,
       layer: n.layer || 'matched',
       reason: n.matchReason || '',
-      definition: (n.definition || '').slice(0, 100),
+      definition: this._enrichCandidateForMatch(n).definition.slice(0, 100),
+      courseInfo: this._enrichCandidateForMatch(n).courseInfo.slice(0, 200),
     }));
 
     let removeIdx = new Set();
@@ -6111,15 +5939,31 @@ class PBLPathBuilder {
         nodes: lite,
       });
       const parsed = JSON.parse(this._extractJsonObject(response));
+      const protectedIds = new Set([
+        ...curriculum.filter(n => n._manualSelected).map(n => n.id),
+        ...this._coreTopicProtectedIds(goal, curriculum),
+      ]);
       (parsed.remove || []).forEach(r => {
-        const idx = typeof r.index === 'number' ? r.index : parseInt(r.index, 10);
-        if (Number.isInteger(idx) && idx >= 0 && idx < lite.length) removeIdx.add(idx);
+        if (this._isExplicitKeepReason(r?.reason)) return;
+        const idx = this._parseMatchIndex(r, lite.length);
+        if (idx < 0) return;
+        if (protectedIds.has(lite[idx]?.id)) {
+          console.warn('[PBL] review-curriculum 试图剔除受保护节点（mandatory/核心主题），已保留:', lite[idx].name);
+          return;
+        }
+        removeIdx.add(idx);
       });
       summary = parsed.summary || '';
       if (summary) console.warn('[PBL] review-curriculum:', summary);
     } catch (e) {
       console.warn('[PBL] review-curriculum 失败，保留规则分过滤结果:', e.message);
       return { nodes, removed: [], summary: '' };
+    }
+
+    // 二次检讨若想把课内节点全部删光，属于过度剔除：保留检讨前的集合，避免输出空图谱。
+    if (lite.length > 0 && removeIdx.size >= lite.length) {
+      console.warn('[PBL] review-curriculum 试图剔除全部课内节点，已忽略本轮检讨');
+      return { nodes, removed: [], summary, rejectedAll: true };
     }
 
     const removeIds = new Set([...removeIdx].map(i => lite[i]?.id).filter(Boolean));
@@ -6129,6 +5973,20 @@ class PBLPathBuilder {
       console.warn('[PBL] LLM 二次检讨剔除:', removed.map(r => `${r.name}(${r.reason || '无关节点'})`).join('、'));
     }
     return { nodes: kept, removed, summary };
+  }
+
+  // 两条模型路径的编号空间不同。二审后只用保留的 ID 生成本轮连续编号。
+  async _verifyMatchedLinks(goal, matched, links = []) {
+    const index = new Map(matched.map((n, i) => [n.id, i]));
+    const rows = matched.map((n, i) => ({ index: i, role: n.pblRole, dependsOn: [] }));
+    for (const link of links) {
+      const from = index.get(link.source);
+      const to = index.get(link.target);
+      if (from == null || to == null || from === to || rows[to].dependsOn.includes(from)) continue;
+      rows[to].dependsOn.push(from);
+    }
+    const verified = await this._llmVerifyDepsStage(goal, { matched: rows }, matched, matched);
+    return this._buildDependsOnLinks(verified, matched);
   }
 
   async _llmVerifyDepsStage(goal, matchResult, candidates, matched) {
@@ -6172,12 +6030,12 @@ class PBLPathBuilder {
   _buildDependsOnLinks(result, candidates) {
     const links = [];
     (result.matched || []).forEach(m => {
-      const tgtIdx = this._parseMatchIndex(m, candidates.length);
-      if (tgtIdx < 0) return;
-      const tgtId = candidates[tgtIdx].id;
-      (m.dependsOn || []).forEach(dep => {
-        let srcIdx = typeof dep === 'string' ? parseInt(dep, 10) : dep;
-        if (!Number.isInteger(srcIdx) || srcIdx < 0 || srcIdx >= candidates.length) return;
+      const target = this._resolveMatchCandidate(m, candidates);
+      if (!target) return;
+      const tgtId = target.id;
+      this._asArray(m.dependsOn).forEach(index => {
+        const srcIdx = this._parseMatchIndex({ index }, candidates.length);
+        if (srcIdx < 0 || candidates[srcIdx].id === tgtId) return;
         links.push({ source: candidates[srcIdx].id, target: tgtId, type: 'prerequisite' });
       });
     });
@@ -6717,9 +6575,9 @@ class PBLPathBuilder {
       const knNames = keptNodes.map(n => n.name);
       const llmScenes = Array.isArray(lp.knowledgeScenes) ? lp.knowledgeScenes
         : (Array.isArray(bp.knowledgeScenes) ? bp.knowledgeScenes : []);
-      const knowledgeScenes = llmScenes.length
-        ? llmScenes
-        : this._buildKnowledgeScenes(knNames, keptNodes, goal);
+      const scenes = llmScenes.filter(s => knNames.includes(s?.name))
+        .map(s => ({ ...s, pathStep: keptNodes.find(n => n.name === s.name).pathStep }));
+      const knowledgeScenes = scenes.length ? scenes : this._buildKnowledgeScenes(knNames, keptNodes, goal);
       const phaseTools = this._resolvePhaseTools(
         goal,
         lp.phase || bp.phase || g.phase,
@@ -6746,7 +6604,18 @@ class PBLPathBuilder {
         literacy: this._supplementPolPsychLiteracy(this._literacyFromLlmPhase(lp), { role: g.role, phaseIndex: g.phaseIndex }),
       };
     });
-    const chain = knowledgeChain || mainline.map(n => n.name).join(' → ');
+    // 蓝图描述实施模块，不等同于已通过审核的课标知识链。
+    if (!mainline.length && (llm.length || blueprintPhases.length)) {
+      return {
+        mode: 'blueprint-only', goal: String(goal || ''), knowledgeChain: '', mainlineCount: 0,
+        phases: (llm.length ? llm : blueprintPhases).map((p, i) => ({
+          ...p, phaseIndex: i + 1, pathSteps: [], pathStepLabels: [], graphRef: '',
+          nodeIds: [], knowledgeNames: [], knowledgeScenes: [],
+        })),
+        external: external.map(n => typeof n === 'string' ? n : n.name).filter(Boolean),
+      };
+    }
+    const chain = mainline.map(n => n.name).join(' → ');
     return {
       mode: 'graph-aligned',
       goal: String(goal || ''),
@@ -6760,32 +6629,6 @@ class PBLPathBuilder {
   buildPathPlanFromResult(result) {
     if (!result) return null;
     if (result.pathPlan?.phases?.length) return result.pathPlan;
-    const graphNodes = result.graphData?.nodes?.length || 0;
-    if (!graphNodes && result.projectBlueprint) {
-      const phases = this._blueprintProjectPhases(result.projectBlueprint, result.goal);
-      if (phases.length) {
-        return {
-          mode: 'blueprint-only',
-          goal: String(result.goal || ''),
-          knowledgeChain: result.projectBlueprint.knowledgeChain || phases.map(p => p.phase).join(' → '),
-          mainlineCount: 0,
-          phases: phases.map((p, i) => ({
-            phaseIndex: i + 1,
-            phase: p.phase,
-            role: 'core',
-            pathSteps: [],
-            pathStepLabels: [],
-            graphRef: '',
-            nodeIds: [],
-            knowledgeNames: p.knowledgeNames || [],
-            steps: p.steps || [],
-            deliverable: p.deliverable || '',
-            literacy: this._supplementPolPsychLiteracy(p.literacy || {}, { role: 'core', phaseIndex: i + 1 })
-          })),
-          external: []
-        };
-      }
-    }
     return this._buildPathPlan({
       goal: result.goal,
       graphData: result.graphData,
@@ -6798,12 +6641,14 @@ class PBLPathBuilder {
 
   _buildTechRouteFromPathPlan(pathPlan) {
     if (!pathPlan?.phases?.length) return '';
-    let text = `围绕「${pathPlan.goal.slice(0, 100)}」的实施路径（阶段与图谱序号一一对应）\n\n`;
-    text += `知识链：${pathPlan.knowledgeChain}\n\n`;
+    const aligned = pathPlan.mode === 'graph-aligned';
+    let text = `围绕「${pathPlan.goal.slice(0, 100)}」的实施路径${aligned ? '（阶段与图谱序号一一对应）' : ''}\n\n`;
+    if (pathPlan.knowledgeChain) text += `知识链：${pathPlan.knowledgeChain}\n\n`;
     pathPlan.phases.forEach(p => {
       const kn = (p.knowledgeNames || []).map(n => `「${n}」`).join('、');
-      text += `【阶段${p.phaseIndex} · 图谱 ${p.graphRef || (p.pathSteps || []).join('→')}】${p.phase}\n`;
-      text += `知识点：${kn}\n`;
+      const ref = p.graphRef || (p.pathSteps || []).join('→');
+      text += `【阶段${p.phaseIndex}${ref ? ` · 图谱 ${ref}` : ''}】${p.phase}\n`;
+      if (kn) text += `知识点：${kn}\n`;
       text += `任务：${(p.steps || []).join('；')}\n`;
       const literacy = this._formatPhaseLiteracy(p);
       if (literacy) text += `素养指引：${literacy}\n`;
@@ -6829,12 +6674,21 @@ class PBLPathBuilder {
   static GENERIC_TRANSVERSAL_RE = /批判性思维|创新思维|创新能力|团队协作|团队合作|项目管理|项目管理能力|沟通能力|沟通表达|问题解决|解决问题能力|时间管理|领导力|学习能力|核心素养|综合素养|信息素养|媒体素养|科学精神|人文素养|劳动素养|审辨性思维|审辨思维|元认知|学会学习|责任担当|社会责任|公民素养|国际理解/;
   static HOLLOW_STEP_RE = /^(完成|进行|开展|落实|实施|贯彻|培养|提升|增强|锻炼|学习|掌握|了解|认识|运用|选择|确定|调研|编写|配置|安装).{0,10}(探究|调研|学习|任务|活动|阶段|工作|研究|分析|讨论|探索|实践|制作|设计|总结|反思|课件|练习|组件|框架|逻辑|特点|风格|方案|软件|环境)$|完成本阶段|进行调研|开展研究|完成探究|开展调查研究|查阅资料并分析|撰写研究报告初稿|运用.*完成本阶段|培养.*素养|提升.*能力|环境搭建|编写基础|进行本阶段|落实本阶段/;
   static PBL_MAX_GRAPH_NODES = 22;
-  static PBL_MIN_EXTERNAL = 1;
   static PBL_MAX_EXTERNAL = 3;
   static PBL_MAX_EXTERNAL_IOT = 6;
   static PBL_MAX_MATCHED_COMPLEX = 10;
-  static PBL_MIN_MATCHED_COMPLEX = 5;
-  static PBL_MIN_CURRICULUM_CORE = 5;
+  /**
+   * 召回与配额中的「K12 优先、大学可选」策略：
+   * - universityRankPenalty：混合池排序时大学层节点相关性分数乘子（需明显更相关才排在 K12 前）；
+   * - universityCandidateShare：候选短名单 / 检索结果中大学层节点最多占比；
+   * - universityMatchedShare：最终 matched 中大学层节点最多占比。
+   * 纯大学池（明确大学/成人项目的大学候选池）不受比例限制，避免误伤专业项目。
+   */
+  static K12_RECALL_PRIORITY = {
+    universityRankPenalty: 0.85,
+    universityCandidateShare: 0.35,
+    universityMatchedShare: 0.4,
+  };
   static PBL_MIN_GRADE_COMPLEX = 7;
 
   _isEmbeddedOrIoTGoal(goal) {
@@ -6845,118 +6699,6 @@ class PBLPathBuilder {
     return this._isEmbeddedOrIoTGoal(goal)
       ? PBLPathBuilder.PBL_MAX_EXTERNAL_IOT
       : PBLPathBuilder.PBL_MAX_EXTERNAL;
-  }
-
-  _getMinMatchedFloor(archetype) {
-    return Math.max(
-      PBLPathBuilder.PBL_MIN_CURRICULUM_CORE,
-      parseInt(archetype?.minMatched, 10) || 0,
-      PBLPathBuilder.PBL_MIN_MATCHED_COMPLEX
-    );
-  }
-
-  _assignCoreRoles(nodes, minCore) {
-    const list = this._asArray(nodes);
-    if (!list.length) return list;
-    const floor = Math.min(minCore, list.length);
-    const sorted = [...list].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
-    const coreIds = new Set(sorted.slice(0, floor).map(n => n.id));
-    return list.map(n => ({
-      ...n,
-      pblRole: coreIds.has(n.id) ? 'core' : (n.pblRole || 'bridge'),
-    }));
-  }
-
-  _guaranteeCurriculumFloor(nodes, goal, pool, archetype, limit, complex, blueprint = null, options = {}) {
-    const min = this._getMinMatchedFloor(archetype);
-    const excludeIds = new Set(options.excludeIds || []);
-    let list = Array.isArray(nodes) ? [...nodes] : [];
-    const allowed = this._getAllowedSubjects(goal, archetype);
-    const effectivePool = this._getBroadCurriculumPool(goal, pool, Math.max(min * 4, 50))
-      .filter(n => !excludeIds.has(n.id))
-      .filter(n => !allowed?.size || allowed.has(n.subject));
-    if (list.length < min && effectivePool.length) {
-      list = this._ensureMinimumMatched(list, goal, effectivePool, limit, complex, archetype);
-    }
-    if (list.length < min && effectivePool.length) {
-      const rescued = this._rescueFromK12KnowledgeGraph(goal, blueprint, archetype, limit, effectivePool, { floorMode: true });
-      const seen = new Set(list.map(n => n.id));
-      rescued.forEach(n => {
-        if (list.length >= min || seen.has(n.id)) return;
-        seen.add(n.id);
-        list.push(n);
-      });
-    }
-    if (list.length < min) {
-      const forced = this._rescueFromK12KnowledgeGraph(
-        goal, blueprint, archetype, limit,
-        this._getK12Pool(goal).filter(n => !excludeIds.has(n.id)),
-        { floorMode: true }
-      );
-      const seen = new Set(list.map(n => n.id));
-      forced.forEach(n => {
-        if (list.length >= min || seen.has(n.id)) return;
-        seen.add(n.id);
-        list.push(n);
-      });
-    }
-    const specSubjects = this._subjectFilterFromProjectSpec(this._activeProjectSpec);
-    if (this._isPrimarySchoolContext(goal) && specSubjects?.length) {
-      list.sort((a, b) => {
-        const am = specSubjects.includes(a.subject) ? 1 : 0;
-        const bm = specSubjects.includes(b.subject) ? 1 : 0;
-        return bm - am;
-      });
-    }
-    list = this._ensureTopicAnchorRecall(list, goal, effectivePool, archetype, limit);
-    return this._assignCoreRoles(list.slice(0, limit), min);
-  }
-
-  /**
-   * 语义锚点保底：题目含明确地点/时代时，召回对应学科课标节点（如英国研学→地理+历史）
-   */
-  _ensureTopicAnchorRecall(matched, goal, pool, archetype, limit) {
-    const anchors = this._getTopicAnchors(goal);
-    if (!anchors.strong || !this._asArray(anchors.subjects).length) return matched;
-
-    const list = [...(Array.isArray(matched) ? matched : [])];
-    const seen = new Set(list.map(n => n.id));
-    const basePool = (pool?.length ? pool : this._getK12Pool(goal))
-      .filter(n => this._passesHardNodeGate(n, goal, archetype));
-
-    this._asArray(anchors.subjects).forEach(subj => {
-      const hasStrong = list.some(n => n.subject === subj && this._nodeMatchesTopicAnchors(n, goal, 6));
-      if (hasStrong) return;
-
-      const ranked = basePool
-        .filter(n => n.subject === subj)
-        .filter(n => !seen.has(n.id))
-        .map(n => ({
-          ...n,
-          _anchorScore: this._scoreTopicAnchorRelevance(n, goal)
-            + this._scoreUniversalRelevance(n, goal, null, this._inferProjectDomains(goal), archetype) * 0.3,
-        }))
-        .filter(n => n._anchorScore >= 6)
-        .sort((a, b) => b._anchorScore - a._anchorScore);
-
-      const pick = ranked[0];
-      if (!pick) return;
-      seen.add(pick.id);
-      list.push({
-        ...pick,
-        confidence: Math.max(0.68, pick.confidence || 0.68),
-        matchReason: `语义召回：${(anchors.places || []).join('、') || (anchors.periods || []).join('、') || '主题'}相关${subj}课标`,
-        pblRole: 'bridge',
-      });
-    });
-
-    if (this._asArray(anchors.subjects).length) {
-      const recalled = list.filter(n => anchors.subjects.includes(n.subject) && this._nodeMatchesTopicAnchors(n, goal, 4));
-      if (recalled.length) {
-        console.warn('[PBL] 语义锚点召回:', recalled.map(n => `${n.name}(${n.subject})`).join('、'));
-      }
-    }
-    return list.slice(0, limit);
   }
 
   _getPBLGoalProfile(goal) {
@@ -7003,12 +6745,11 @@ class PBLPathBuilder {
     if (!node) return true;
     const name = String(node.name || '').trim();
     const grade = parseInt(node.grade, 10) || 0;
+    // 已知年级优先，避免把初中“浮力”和“统计”等误判为小学启蒙。
+    if (grade > 0) return grade < PBLPathBuilder.PBL_MIN_GRADE_COMPLEX
+      && this._activeProjectSpec?.gradeLevel !== 'primary';
     const label = `${node.gradeLabel || ''} ${node.stageLabel || ''} ${name}`;
-    if (/小学|一年级|二年级|三年级|四年级|五年级|六年级/.test(label)) return true;
-    if (grade > 0 && grade < PBLPathBuilder.PBL_MIN_GRADE_COMPLEX) return true;
-    const elemSubjects = ['math', 'physics', 'science', 'chemistry', 'biology'];
-    if (grade > 0 && grade <= 6 && elemSubjects.includes(node.subject)) return true;
-    return this._basicKnowledgeNamePatterns().some(re => re.test(name));
+    return /小学|[一二三四五六]年级/.test(label) || this._basicKnowledgeNamePatterns().some(re => re.test(name));
   }
 
   _isTooBasicKnowledge(node, { complex = false } = {}) {
@@ -7030,7 +6771,10 @@ class PBLPathBuilder {
     const list = matched
       .filter(n => !this._excludeForComplexProject(n))
       .sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
-    return list.slice(0, PBLPathBuilder.PBL_MAX_MATCHED_COMPLEX);
+    // K12 优先、大学可选：复杂项目的 10 个名额里大学层节点按比例封顶（纯大学池不受限）。
+    return this._applyK12FirstOrder(list, PBLPathBuilder.PBL_MAX_MATCHED_COMPLEX, {
+      universityShare: PBLPathBuilder.K12_RECALL_PRIORITY.universityMatchedShare,
+    });
   }
 
   /** PBL 核心提示词在服务端 /api/pbl/analyze；GitHub Pages 等静态站统一走 teachany.cn */
@@ -7926,6 +7670,9 @@ class PBLPathBuilder {
       });
       const data = this._extractDecomposeData(response);
       if (!data) return null;
+      if (!data.drivingQuestion && draftBlueprint?.drivingQuestion) {
+        data.drivingQuestion = draftBlueprint.drivingQuestion;
+      }
       const before = this._collectDecomposeReviewIssues(goal, draftBlueprint).length;
       const after = this._collectDecomposeReviewIssues(goal, data).length;
       if (after >= before && this._blueprintStepDepthScore(data) <= this._blueprintStepDepthScore(draftBlueprint)) {
@@ -8142,50 +7889,32 @@ class PBLPathBuilder {
     const profile = this._getPBLGoalProfile(goal);
     const complex = profile.complex;
     const archetype = meta.archetype || null;
-    let core = complex ? this._filterMatchedForComplexProject(safeMatched) : safeMatched;
+    // 用户指定（mandatory / 手动勾选）节点不参与过滤与配额裁剪。
+    const locked = safeMatched.filter(n => n && n._manualSelected);
+    const lockedIds = new Set(locked.map(n => n.id));
+    let baseMatched = safeMatched.filter(n => !lockedIds.has(n.id));
+    let core = baseMatched;
+    if (complex) core = this._filterMatchedForComplexProject(core);
     core = this._purgeCurriculumNoise(core, goal);
     core = this._filterMainlineNodes(core, goal, archetype);
-    if (complex && core.length === 0 && safeMatched.length) {
-      core = this._filterMainlineNodes(
-        [...safeMatched].sort((a, b) => (b.confidence || 0) - (a.confidence || 0)),
-        goal,
-        archetype
-      );
-    }
     if (this._archetypeEngine && meta.projectBlueprint) {
       core = this._archetypeEngine.tagMatchedModules(
         core, null, meta.projectBlueprint,
         (n, m) => this._archetypeEngine.scoreForModule(n, m, this._tokenizeGoalTerms(goal))
       );
     }
-    const k12Pool = this._getK12Pool(goal, meta.candidatePool || []);
-    const poolForFloor = this._getBroadCurriculumPool(
-      goal, k12Pool.length ? k12Pool : (meta.candidatePool || []), 80
-    );
-    core = this._guaranteeCurriculumFloor(
-      core, goal, poolForFloor, archetype, profile.maxMatched, complex, meta.projectBlueprint
-    );
-    if (complex) {
-      core = this._rebalanceStemMatched(core, goal, poolForFloor, profile.maxMatched);
-      core = this._guaranteeCurriculumFloor(
-        core, goal, poolForFloor, archetype, profile.maxMatched, complex, meta.projectBlueprint
-      );
-    }
-    if (!core.length) {
-      core = this._rescueFromK12KnowledgeGraph(goal, meta.projectBlueprint, archetype, profile.maxMatched, k12Pool);
-      core = this._assignCoreRoles(core, this._getMinMatchedFloor(archetype));
-    }
-    if (!core.length && meta.candidatePool?.length) {
-      core = this._rescueCandidatesFromPool(goal, k12Pool.length ? k12Pool : meta.candidatePool, profile.maxMatched, meta.archetype, meta.projectBlueprint);
-      console.warn('[PBL] 主线为空，已用蓝图模块回退:', core.map(n => n.name).join('、'));
-    }
+    // 只做裁剪。验过的节点不再按学科配额替换；被否决的节点也不能作为先修重新进入。
+    // 配额裁剪时 K12 优先、大学层节点可选（按比例封顶）；mandatory 已锁定，不参与裁剪。
+    core = this._trimMatchedK12First(core, Math.max(0, profile.maxMatched - locked.length));
+    core = [...locked, ...core];
     // 主线 pathStep 链 + 角色分层着色 + 一层主线相关前置（不展开平行/跨学科噪声）
     let graphData = this._buildRichMainlineGraph(
       core,
       meta.pathOrderIds || [],
       goal,
       meta.dependsOnLinks || [],
-      safeExternal.slice(0, this._externalLimit(goal))
+      safeExternal.slice(0, this._externalLimit(goal)),
+      { rejectedIds: meta.rejectedIds, activeSystems }
     );
     graphData = this._capGraphNodes(graphData, PBLPathBuilder.PBL_MAX_GRAPH_NODES, goal);
     const mainline = this._getMainlinePath(graphData);
@@ -8204,7 +7933,8 @@ class PBLPathBuilder {
    * - bridge → 紫色 advanced
    * - core → 红色 matched
    */
-  _buildRichMainlineGraph(matchedNodes, pathOrderIds, goal, dependsOnLinks, externalNodes) {
+  _buildRichMainlineGraph(matchedNodes, pathOrderIds, goal, dependsOnLinks, externalNodes, options = {}) {
+    const rejected = new Set(options.rejectedIds || []);
     const base = this._buildProjectPathGraph(matchedNodes, externalNodes || [], pathOrderIds || []);
     const nodeMap = new Map(base.nodes.map(n => [n.id, n]));
     const links = [...base.links];
@@ -8226,9 +7956,9 @@ class PBLPathBuilder {
       const kg = this.unifiedIndex.get(n.id);
       if (!kg) return;
       (kg.prerequisites || []).slice(0, 2).forEach(preId => {
-        if (matchedIds.has(preId) || nodeMap.has(preId)) return;
+        if (matchedIds.has(preId) || nodeMap.has(preId) || rejected.has(preId)) return;
         const preNode = this.unifiedIndex.get(preId);
-        if (!preNode) return;
+        if (!preNode || (options.activeSystems && !options.activeSystems.includes(preNode.system))) return;
         if (complex && this._excludeForComplexProject(preNode)) return;
         if (!this._shouldAttachPrerequisite(preNode, n, goal, blueprint, domains, archetype)) return;
         const enriched = { ...preNode, layer: 'prerequisite' };
@@ -8787,7 +8517,7 @@ class PBLPathBuilder {
     } catch (e) {
       if (/stack|too much recursion/i.test(String(e.message || ''))) {
         console.warn('[PBL] 分析栈溢出，降级关键词模式:', e.message);
-        const result = await this.searchByKeywords(goal, selectedSystems);
+        const result = await this.searchByKeywords(goal, selectedSystems, options.projectSpec);
         result.projectBlueprint = this._fallbackDecomposeBlueprint(goal);
         result.projectSpec = options.projectSpec || null;
         result.goal = goal;
@@ -8806,6 +8536,7 @@ class PBLPathBuilder {
   async _analyzePBLGoalBody(goal, selectedSystems = ['all'], onStatus = null, options = {}) {
     const step = (label) => { this._pblStep = label; };
     this._activeProjectSpec = options.projectSpec || null;
+    this._activeBlueprint = null;
     this._refinementContext = options.refinementContext || null;
     const chatHistory = options.chatHistory || [];
     const nonPblWarning = this._detectNonPBLGoal(goal);
@@ -8855,7 +8586,6 @@ class PBLPathBuilder {
 
     // 4. 第零阶段：全链路拆解可行方案（不选课标）
     step('decompose');
-    this._vectorHitCache = null;
     const projectBlueprint = this._deriveBlueprintKnowledgeSeeds(
       goal, await this._llmDecomposeStage(goal, onStatus)
     );
@@ -8868,44 +8598,24 @@ class PBLPathBuilder {
     this._reportPBLStatus(onStatus, '第 2/6 步：按拆解蓝图筛选课标候选（Bloom 层级）...');
     const stage1 = await this._llmFilterStage(goal, candidates, projectBlueprint, bloomProfile, archetype, activeSystems);
     const filterAudit = this._verifyAndPruneNodes(stage1.filteredCandidates, goal, archetype, '拆解入口·课标筛选后');
-    const minRecall = this._getMinMatchedFloor(archetype);
-    if (filterAudit.kept.length >= minRecall) {
-      stage1.filteredCandidates = filterAudit.kept;
-    } else {
-      stage1.filteredCandidates = this._unionCandidateNodes(
-        [filterAudit.kept, stage1.filteredCandidates],
-        Math.max(50, minRecall * 6)
-      );
-      if (filterAudit.kept.length < minRecall) {
-        console.warn(`[PBL] 筛选后候选仅 ${filterAudit.kept.length} 个，已并回宽池 ${stage1.filteredCandidates.length} 个`);
-      }
-    }
-
-    this._jevRecallLock = false;
-    this._reportPBLStatus(onStatus, '按课标目录做语义召回...');
-    const jevRecalled = await this._jevCatalogRecall(goal, projectBlueprint, activeSystems);
-    if (jevRecalled?.length) {
-      stage1.filteredCandidates = jevRecalled;
-      this._jevRecallLock = true;
-      console.info(`[PBL] Jev 目录召回替换候选池，当前 ${stage1.filteredCandidates.length} 个`);
-    } else {
-      this._reportPBLStatus(onStatus, '关键词模糊检索 K12 知识点...');
-      const fuzzyRecalled = this._autonomousKeywordRecall(goal, projectBlueprint, archetype, {
-        pool: this._getBroadCurriculumPool(goal, stage1.filteredCandidates, 80),
-        selectedSystems: activeSystems,
-        projectSpec: this._activeProjectSpec,
-        scope: this._shouldExtendFullGraph() ? 'full' : 'k12',
-        limit: 32,
-      });
-      if (fuzzyRecalled.length) {
-        const recallCap = Math.max(90, stage1.filteredCandidates.length + fuzzyRecalled.length);
-        stage1.filteredCandidates = this._unionCandidateNodes(
-          [fuzzyRecalled, stage1.filteredCandidates],
-          recallCap
-        );
-        console.info(`[PBL] 模糊检索并入候选池，当前 ${stage1.filteredCandidates.length} 个`);
-      }
-    }
+    // 软筛选可能遗漏阶段才出现的概念。各路在相同的硬约束下合并，而非互相覆盖。
+    const curriculumPool = this._applyArchetypePoolRules(rawCandidates, archetype, activeSystems, goal)
+      .filter(n => this._passesHardNodeGate(n, goal, archetype))
+      .filter(n => !this._isNodeAboveBloomCeiling(n, stage1.bloomProfile?.ceiling || 3));
+    this._reportPBLStatus(onStatus, '按项目步骤和课标概念检索知识点...');
+    const [semantic, vector] = await Promise.all([
+      this._jevCatalogRecall(goal, projectBlueprint, activeSystems, curriculumPool),
+      this._retrieveByVectorSimilarity(curriculumPool, goal, projectBlueprint, 90).catch(e => {
+        console.warn('[PBL] 向量召回跳过:', e.message);
+        return [];
+      }),
+    ]);
+    const lexical = this._autonomousKeywordRecall(goal, projectBlueprint, archetype, {
+      pool: curriculumPool, selectedSystems: activeSystems, limit: 32,
+    });
+    stage1.filteredCandidates = this._rankRecallChannels(curriculumPool, [
+      lexical, semantic, vector, filterAudit.kept,
+    ], 100);
 
     // 6. 知识点提案 → 图谱对齐 → validate-match（失败回退 index match）
     step('propose-match');
@@ -8921,36 +8631,21 @@ class PBLPathBuilder {
       goal, stage2, stage1.filteredCandidates, archetype, projectBlueprint
     );
     const goalProfile = this._getPBLGoalProfile(goal);
-    const curriculumPool = this._getBroadCurriculumPool(goal, stage1.filteredCandidates, 80);
-    stage2 = {
-      ...stage2,
-      matched: this._guaranteeCurriculumFloor(
-        stage2.matched || [],
-        goal,
-        curriculumPool,
-        archetype,
-        goalProfile.maxMatched,
-        goalProfile.complex,
-        projectBlueprint
-      ),
-    };
+    stage2.matched = this._trimMatchedK12First(stage2.matched, goalProfile.maxMatched);
+
+    // 6.6 用户指定 mandatory 节点：不依赖 LLM 判断，按 ID 直接纳入并全程锁定。
+    const mandatoryInfo = this._mergeMandatoryNodes(stage2, goal);
 
     // 7. 第三阶段：dependsOn 方向性验证
     step('verify-deps');
     this._reportPBLStatus(onStatus, '第 5/6 步：校验知识依赖方向...');
-    const verifiedResult = await this._llmVerifyDepsStage(goal, stage2.rawMatchResult, stage1.filteredCandidates, stage2.matched);
-    const builtLinks = this._buildDependsOnLinks(verifiedResult, stage1.filteredCandidates);
-    if (builtLinks.length) {
-      stage2.dependsOnLinks = builtLinks;
-    } else if (!(stage2.dependsOnLinks || []).length) {
-      stage2.dependsOnLinks = builtLinks;
-    }
+    stage2.dependsOnLinks = await this._verifyMatchedLinks(goal, stage2.matched, stage2.dependsOnLinks);
 
     step('finalize-graph');
     const finalized = this._finalizePBLGraph(goal, stage2.matched, stage2.external, activeSystems, {
       pathOrderIds: stage2.pathOrderIds,
       dependsOnLinks: stage2.dependsOnLinks || [],
-      candidatePool: stage1.filteredCandidates,
+      rejectedIds: stage2.rejectedIds,
       archetype,
       projectBlueprint,
     });
@@ -8962,11 +8657,6 @@ class PBLPathBuilder {
       external: finalized.external,
       graphData: finalized.graphData,
     }, goal, archetype);
-    outputAudit = this._applyOutputCurriculumFloor(outputAudit, goal, archetype, curriculumPool, {
-      pathOrderIds: stage2.pathOrderIds,
-      dependsOnLinks: stage2.dependsOnLinks,
-      projectBlueprint,
-    });
 
     step('review-curriculum');
     this._reportPBLStatus(onStatus, '第 6/6 步：LLM 二次检讨课内节点...');
@@ -8983,34 +8673,14 @@ class PBLPathBuilder {
         const tgt = typeof l.target === 'object' ? l.target.id : l.target;
         return keptIds.has(src) && keptIds.has(tgt);
       });
-      outputAudit.graphData = { nodes: reviewed.nodes, links };
-      outputAudit.matched = this._getMainlinePath(outputAudit.graphData).length
-        ? this._getMainlinePath(outputAudit.graphData)
-        : reviewed.nodes.filter(n => n.layer === 'matched' || (n.pblRole || 'core') === 'core');
-      const min = this._getMinMatchedFloor(archetype);
-      if (outputAudit.matched.length < min) {
-        const reviewRemovedIds = (reviewed.removed || []).map(r => r.id).filter(Boolean);
-        const refilled = this._guaranteeCurriculumFloor(
-          outputAudit.matched,
-          goal,
-          curriculumPool,
-          archetype,
-          this._getPBLGoalProfile(goal).maxMatched,
-          outputAudit.complex,
-          projectBlueprint,
-          { excludeIds: reviewRemovedIds }
-        );
-        const graphData = this._buildRichMainlineGraph(
-          refilled,
-          stage2.pathOrderIds || [],
-          goal,
-          stage2.dependsOnLinks || [],
-          outputAudit.external || []
-        );
-        outputAudit.matched = refilled;
-        outputAudit.graphData = this._capGraphNodes(graphData, PBLPathBuilder.PBL_MAX_GRAPH_NODES);
-        console.warn('[PBL] 检讨后不足底线，已按泛化分重补:', refilled.map(n => n.name).join('、'));
-      }
+      const mainline = this._getMainlinePath({ nodes: reviewed.nodes });
+      const connected = new Set(links.flatMap(l => [l.source?.id || l.source, l.target?.id || l.target]));
+      const nodes = reviewed.nodes.filter(n => n.pathStep || n.isExternal || n.layer === 'external' || connected.has(n.id));
+      outputAudit.graphData = this._applyPathOrderToGraph(
+        { nodes, links: links.filter(l => l.type !== 'path-step') }, mainline
+      );
+      outputAudit.matched = this._getMainlinePath(outputAudit.graphData);
+      outputAudit.relevanceAudit.reviewRemovedIds = reviewed.removed.map(n => n.id);
     }
 
     step('merge-phases');
@@ -9024,7 +8694,7 @@ class PBLPathBuilder {
       const lp = llmPhases[i] || {};
       const knowledgeNames = this._filterPhaseKnowledgeNames(
         lp.knowledgeNames?.length ? lp.knowledgeNames : bp.knowledgeNames, goal
-      );
+      ).filter(name => finalMatched.some(n => n.name === name));
       // 用真实匹配到的课标知识点（而非空 nodes）驱动步骤兜底，确保围绕知识点
       const stubGroup = { role: bp.role || 'core', nodes: knowledgeNames.map(n => ({ name: n })) };
       return {
@@ -9059,7 +8729,7 @@ class PBLPathBuilder {
         matched: finalMatched,
         external: finalExternal,
         projectPhases: pathPlan.phases,
-        knowledgeChain: moduleChain || pathPlan.knowledgeChain,
+        knowledgeChain: pathPlan.knowledgeChain,
         pathPlan
       });
     step('quality-score');
@@ -9074,8 +8744,8 @@ class PBLPathBuilder {
     });
     const candidateNodes = this._compactCandidateNodes([
       ...finalMatched,
-      ...(stage1.filteredCandidates || []),
-      ...(curriculumPool || []),
+      ...stage1.filteredCandidates.filter(n => !stage2.rejectedIds?.includes(n.id)
+        && !outputAudit.relevanceAudit.reviewRemovedIds?.includes(n.id)),
     ], 160);
 
     return {
@@ -9092,7 +8762,7 @@ class PBLPathBuilder {
       techRoute,
       projectPhases: pathPlan.phases,
       pathPlan,
-      knowledgeChain: moduleChain || pathPlan.knowledgeChain,
+      knowledgeChain: pathPlan.knowledgeChain,
       graphData: finalGraphData,
       candidateNodes,
       selectedKnowledgeIds: finalMatched.map(n => n.id),
@@ -9102,6 +8772,7 @@ class PBLPathBuilder {
         intake: intakeAudit.stats,
         postFilter: filterAudit.stats,
         output: outputAudit.relevanceAudit,
+        mandatory: mandatoryInfo,
       },
       stats: {
         totalCandidates: candidates.length,
@@ -9213,16 +8884,8 @@ class PBLPathBuilder {
       }
     }
 
-    let vectorHits = [];
-    try {
-      vectorHits = await this._retrieveByVectorSimilarity(pool, goal, projectBlueprint, 90);
-      this._vectorHitCache = vectorHits;
-    } catch (e) {
-      console.warn('[PBL] 向量召回跳过:', e.message);
-    }
-
     const topCandidates = this._buildMatchCandidateList(
-      goal, pool, projectBlueprint, archetype, filter, profile, domains, MAX_STAGE2_CANDIDATES, vectorHits
+      goal, pool, projectBlueprint, archetype, filter, profile, domains, MAX_STAGE2_CANDIDATES
     );
     if (topCandidates.length) {
       console.log(`[PBL] match 候选召回 ${topCandidates.length} 个:`, topCandidates.slice(0, 8).map(n => n.name).join('、'));
@@ -9236,75 +8899,38 @@ class PBLPathBuilder {
     const minConf = archetype ? 0.55 : (complex ? 0.58 : 0.52);
     if (archetype) profile.maxMatched = archetype.maxMatched || profile.maxMatched;
     const blueprintPhases = this._blueprintProjectPhases(projectBlueprint, goal);
+    // match 接口最多接受 50 项，截取前缀保持索引不变。
+    candidates = candidates.slice(0, 50);
     const candidatesLite = candidates.map(n => this._enrichCandidateForMatch(n));
-
-    const response = await this._callPBLAnalyzeStage('match', {
-      goal,
-      candidates: candidatesLite,
-      complex,
-      maxMatched: profile.maxMatched,
-      minConf,
-      domainHints: this._inferProjectDomains(goal),
-      projectBlueprint,
-      bloomProfile: bloomProfile || this._inferBloomProfile(projectBlueprint),
-      archetypeId: archetype?.id || null,
-      projectSpec: this._activeProjectSpec || null,
-    });
-    let result = { matched: [], pathOrder: [], projectPhases: [], external: [], techRoute: '' };
+    let result;
     try {
-      const jsonStr = this._extractJsonObject(response);
-      result = JSON.parse(jsonStr);
+      const response = await this._callPBLAnalyzeStage('match', {
+        goal, candidates: candidatesLite, complex, maxMatched: profile.maxMatched, minConf,
+        domainHints: this._inferProjectDomains(goal), projectBlueprint,
+        bloomProfile: bloomProfile || this._inferBloomProfile(projectBlueprint),
+        archetypeId: archetype?.id || null, projectSpec: this._activeProjectSpec || null,
+      });
+      result = JSON.parse(this._extractJsonObject(response));
+      if (!Array.isArray(result.matched)) throw new Error('匹配结果格式错误');
     } catch (e) {
-      console.warn('[PBL] match JSON 解析失败，将使用关键词回退:', e.message);
+      console.warn('[PBL] match 失败，仅回退直接概念命中:', e.message);
+      const hits = this._directConceptFallback(goal, projectBlueprint, archetype, candidates);
+      return this._applyValidateMatchResult(hits, {}, goal, projectBlueprint, archetype);
     }
 
     const llmMatched = this._mapMatchedEntries(result, candidates, complex, minConf, goal, archetype)
       .sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
-    const llmFallback = llmMatched.length
-      ? llmMatched
-      : this._mapMatchedEntries(result, candidates, complex, 0.48, goal, archetype)
-        .sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
-
-    const retrieved = this._rescueCandidatesFromPool(goal, candidates, profile.maxMatched, archetype, projectBlueprint);
-    const minNeed = Math.max(this._getMinMatchedFloor(archetype), archetype?.minMatched || 5);
-    let matched = this._unionCandidateNodes(
-      [retrieved, llmFallback],
-      profile.maxMatched
-    );
-
-    if (matched.length < minNeed && candidates.length) {
-      const hintRescued = this._retrieveByBlueprintHints(
-        candidates, projectBlueprint, archetype, goal, profile.maxMatched
-      ).map((n, i) => ({
-        ...n,
-        confidence: Math.max(0.6, 0.82 - i * 0.03),
-        matchReason: '蓝图 hints 检索匹配',
-        pblRole: i < 2 ? 'bridge' : 'core',
-      }));
-      matched = this._unionCandidateNodes([matched, hintRescued], profile.maxMatched);
-      if (hintRescued.length) console.warn('[PBL] 蓝图 hints 检索补齐:', hintRescued.map(n => n.name).join('、'));
-    }
-    if (retrieved.length) console.warn('[PBL] 混合召回课内节点:', matched.map(n => n.name).join('、'));
-    const broadCandidates = this._getBroadCurriculumPool(goal, candidates, 80);
-    matched = this._guaranteeCurriculumFloor(
-      matched, goal, broadCandidates, archetype, profile.maxMatched, complex, projectBlueprint
-    );
-    const pruned = this._verifyAndPruneNodes(matched, goal, archetype, '匹配后核实').kept;
-    if (pruned.length >= this._getMinMatchedFloor(archetype)) {
-      matched = pruned;
-    }
+    let matched = this._unionCandidateNodes([llmMatched], profile.maxMatched);
     if (archetype && this._archetypeEngine) {
       matched = this._archetypeEngine.tagMatchedModules(
         matched, archetype, projectBlueprint,
         (n, m) => this._archetypeEngine.scoreForModule(n, m, this._tokenizeGoalTerms(goal))
       );
     }
-    matched = this._guaranteeCurriculumFloor(
-      matched, goal, broadCandidates, archetype, profile.maxMatched, complex, projectBlueprint
-    );
     matched = this._purgeCurriculumNoise(matched, goal);
-    matched = this._rebalanceStemMatched(matched, goal, candidates, profile.maxMatched);
-    matched = this._purgeCurriculumNoise(matched, goal);
+    matched = this._applyK12FirstOrder(matched, matched.length, {
+      universityShare: PBLPathBuilder.K12_RECALL_PRIORITY.universityMatchedShare,
+    });
 
     let pathOrderIds = (result.pathOrder || result.learningSequence || [])
       .map(i => (typeof i === 'string' ? parseInt(i, 10) : i))
@@ -9358,7 +8984,6 @@ class PBLPathBuilder {
       projectPhases,
       dependsOnLinks,
       knowledgeChain,
-      rawMatchResult: result,
     };
   }
 
@@ -9565,42 +9190,24 @@ class PBLPathBuilder {
 
   // ─── 降级：关键词搜索 ──────────────────────────
 
-  async searchByKeywords(goal, selectedSystems = ['all']) {
+  async searchByKeywords(goal, selectedSystems = ['all'], projectSpec = null) {
+    this._activeProjectSpec = projectSpec;
     await this.loadUnifiedIndex();
     await this._ensureArchetypeData();
 
-    const activeSystems = selectedSystems.includes('all')
-      ? Array.from(this.systemIndex.keys())
-      : selectedSystems.filter(s => this.systemIndex.has(s));
-
-    const keywords = this._tokenizeGoalTerms(goal);
-    const profile = this._getPBLGoalProfile(goal);
-    const matched = [];
-
-    this.unifiedIndex.forEach(node => {
-      if (!activeSystems.includes(node.system)) return;
-      if (profile.complex && this._excludeForComplexProject(node)) return;
-      const score = this._scoreNodeForGoal(node, keywords, null, profile.complex);
-      if (score > 0) {
-        matched.push({
-          ...node,
-          confidence: Math.min(score / Math.max(keywords.length, 3), 1),
-          matchReason: '关键词匹配'
-        });
-      }
-    });
-
-    matched.sort((a, b) => b.confidence - a.confidence);
-    let topMatched = matched.slice(0, 15);
-    if (!topMatched.length) {
-      const pool = [];
-      this.unifiedIndex.forEach(node => {
-        if (!activeSystems.includes(node.system)) return;
-        if (profile.complex && this._excludeForComplexProject(node)) return;
-        pool.push(node);
-      });
-      topMatched = this._rescueCandidatesFromPool(goal, pool, 15);
+    const src = projectSpec?.knowledgeSources;
+    if (src?.curriculum === false && src.k12Graph === false) {
+      throw new Error('请至少选择一种知识来源：课标或全科图谱');
     }
+    const chosen = this._asArray(projectSpec?.curriculumSystems);
+    const systems = chosen.length ? chosen : selectedSystems;
+    const activeSystems = systems.includes('all')
+      ? Array.from(this.systemIndex.keys())
+      : systems.filter(s => this.systemIndex.has(s));
+
+    this._activeBlueprint = null;
+    const pool = [...this.unifiedIndex.values()].filter(n => activeSystems.includes(n.system) && this._isMatchingPoolNode(n, goal));
+    const topMatched = this._directConceptFallback(goal, null, this._resolveArchetype(goal), pool);
     const projectBlueprint = this._fallbackDecomposeBlueprint(goal);
     const external = this._ensureExternalNodes([], goal, topMatched, projectBlueprint);
     const finalized = this._finalizePBLGraph(goal, topMatched, external, activeSystems, {

@@ -1,24 +1,60 @@
 #!/usr/bin/env node
 /**
- * 离线构建 PBL 课标节点 embedding（K12 CN 为主）
+ * 构建 PBL 课标节点 embedding 索引
+ *   --scope=k12（默认）：全部课标体系 G1-12 节点 → data/pbl/node-embeddings.json
+ *   --scope=university：运行时大学层候选池（cn、grade=0、非外部）→ data/pbl/node-embeddings-university.json
  *
  *   OPENROUTER_KEY=sk-... node scripts/build-pbl-embeddings.mjs
- *   node scripts/build-pbl-embeddings.mjs --dry-run
- *   node scripts/build-pbl-embeddings.mjs --limit=200
+ *   OPENROUTER_KEY=sk-... node scripts/build-pbl-embeddings.mjs --scope=university
+ *   node scripts/build-pbl-embeddings.mjs --scope=university --dry-run
+ *   node scripts/build-pbl-embeddings.mjs --out=/tmp/node-embeddings.json
+ *   node scripts/build-pbl-embeddings.mjs --local   # 离线 hash 兜底
+ *
+ * 与运行时同源：
+ * - 节点集合来自 assets/scripts/pbl-path.js 的 unifiedIndex 与 _isUniversityNode()
+ * - 文本使用生产 _nodeEmbedText()，避免构建脚本与浏览器召回文本漂移
+ * - 模型/维度来自 functions/_lib/pbl-embeddings.js，与查询侧共用同一常量
+ * - API 任意批次失败都会中止，不会把 local hash 混入远端模型索引
  */
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { PBL_EMBED_MODEL, PBL_EMBED_DIM } from '../functions/_lib/pbl-embeddings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'data/pbl/node-embeddings.json');
-const MODEL = 'openai/text-embedding-3-small';
+const UNIVERSITY_OUT = path.join(ROOT, 'data/pbl/node-embeddings-university.json');
 const LOCAL_MODEL = 'local-hash-v1';
-const DIM = 512;
-const BATCH = 40;
+// v2：大学层中文增强 overlay 进入 _nodeEmbedText()；K12 文本未变，但两个索引统一版本便于守护校验。
+const TEXT_VERSION = 'prod-nodeEmbedText-v2-uni-zh';
+const K12_SYSTEMS = ['cn', 'ap', 'cambridge', 'ib', 'us'];
+const DEFAULT_BATCH = 40;
+const RETRY_DELAYS = [1500, 3000, 6000];
 
-function localHashEmbed(text, dim = DIM) {
+const args = process.argv.slice(2);
+const hasFlag = name => args.includes(`--${name}`);
+const getArg = (name, fallback = '') => {
+  const hit = args.find(a => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (!hit) return fallback;
+  return hit.includes('=') ? hit.split('=').slice(1).join('=') : '';
+};
+const dryRun = hasFlag('dry-run');
+const useLocal = hasFlag('local');
+const scope = getArg('scope', 'k12');
+if (!['k12', 'university'].includes(scope)) {
+  console.error(`未知 --scope=${scope}（仅支持 k12 / university）`);
+  process.exit(1);
+}
+const limit = Math.max(0, parseInt(getArg('limit', '0'), 10) || 0);
+const batchSize = Math.max(1, parseInt(getArg('batch', '0'), 10) || DEFAULT_BATCH);
+const outPath = path.resolve(getArg('out', scope === 'university' ? UNIVERSITY_OUT : OUT));
+
+function read(p) {
+  return fs.readFileSync(p, 'utf8');
+}
+
+function localHashEmbed(text, dim = PBL_EMBED_DIM) {
   const vec = new Array(dim).fill(0);
   const tokens = String(text || '').match(/[\u4e00-\u9fa5a-zA-Z0-9]{2,12}/g) || [];
   for (const t of tokens) {
@@ -36,148 +72,216 @@ function localHashEmbed(text, dim = DIM) {
   return vec.map(v => v / norm);
 }
 
-function loadKey() {
-  if (process.env.OPENROUTER_KEY) return process.env.OPENROUTER_KEY;
-  try {
-    const s = fs.readFileSync(path.join(ROOT, 'scripts/ai-tutor.js'), 'utf8');
-    const m = s.match(/const _k1 = '([^']+)';\s*const _k2 = '([^']+)';\s*const _k3 = '([^']+)';\s*const _k4 = '([^']+)'/);
-    return m ? m[1] + m[2] + m[3] + m[4] : '';
-  } catch {
-    return '';
-  }
-}
-
-function walkJsonFiles(dir, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const name of fs.readdirSync(dir)) {
-    const p = path.join(dir, name);
-    const st = fs.statSync(p);
-    if (st.isDirectory()) walkJsonFiles(p, out);
-    else if (name.endsWith('.json')) out.push(p);
-  }
-  return out;
-}
-
-function collectNodes() {
-  const byId = new Map();
-  const add = (n, meta = {}) => {
-    if (!n?.id || !n?.name) return;
-    const grade = parseInt(n.grade, 10) || 0;
-    if (grade < 1 || grade > 12) return;
-    const system = meta.system || 'cn';
-    if (system !== 'cn') return;
-    const name = String(n.name || n.name_zh || '').trim();
-    const nameEn = String(n.name_en || '').trim();
-    if (!name && !nameEn) return;
-    const def = String(n.definition || n.description || '').replace(/\s+/g, ' ').slice(0, 240);
-    const cp = (n.curriculum_points || []).slice(0, 5).join(' ');
-    const subj = n.subject || meta.subject || '';
-    const domain = meta.domain ? `领域:${meta.domain}` : '';
-    const text = [name, nameEn && nameEn !== name ? nameEn : '', def, cp, subj ? `学科:${subj}` : '', domain, `G${grade}`].filter(Boolean).join(' | ');
-    byId.set(n.id, { id: n.id, name: name || nameEn, grade, subject: subj, text });
+// 在 Node 中加载浏览器同一份脚本，仅允许读取本地静态数据文件。
+async function loadBuilder() {
+  const localFetch = async (url) => {
+    const clean = String(url).replace(/^\.\//, '').replace(/\?.*$/, '');
+    const fp = path.join(ROOT, clean);
+    if (!fs.existsSync(fp)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+    const body = read(fp);
+    return { ok: true, status: 200, json: async () => JSON.parse(body), text: async () => body };
   };
-
-  walkJsonFiles(path.join(ROOT, 'data/trees/cn')).forEach(file => {
-    try {
-      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const subject = j.subject || '';
-      (j.nodes || []).forEach(n => add(n, { subject, system: 'cn' }));
-      (j.domains || []).forEach(d => {
-        (d.nodes || []).forEach(n => add({ ...n, subject: n.subject || subject }, {
-          subject: n.subject || subject,
-          domain: d.name || d.id,
-          system: 'cn',
-        }));
-      });
-    } catch { /* skip */ }
-  });
-
-  const kmPath = path.join(ROOT, 'data/knowledge-map-data.json');
-  if (fs.existsSync(kmPath)) {
-    const km = JSON.parse(fs.readFileSync(kmPath, 'utf8'));
-    (km.nodes || []).forEach(n => add(n, { system: 'cn' }));
+  const win = {};
+  const origLog = console.log;
+  const origWarn = console.warn;
+  console.log = () => {};
+  console.warn = () => {};
+  try {
+    new Function('window', 'fetch', read(path.join(ROOT, 'assets/scripts/pbl-path.js')))(win, localFetch);
+    const builder = win.PBLPathBuilder;
+    await builder.loadUnifiedIndex();
+    return builder;
+  } finally {
+    console.log = origLog;
+    console.warn = origWarn;
   }
-
-  return [...byId.values()];
 }
+
+function collectTargetNodes(builder, scope = 'k12') {
+  const grades = n => parseInt(n.grade, 10) || 0;
+  const base = [...builder.unifiedIndex.values()]
+    .filter(n => n
+      && !n.isExternal
+      && n.layer !== 'external'
+      && !String(n.id || '').startsWith('ext-'));
+  if (scope === 'university') {
+    // 与生产 _isUniversityNode() / _isMatchingPoolNode() 的大学候选池完全一致：
+    // cn 体系、grade=0（或 isUniversity）、非外部节点。
+    return base
+      .filter(n => builder._isUniversityNode(n))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+  return base
+    .filter(n => K12_SYSTEMS.includes(n.system)
+      && !n.isUniversity
+      && grades(n) >= 1 && grades(n) <= 12)
+    .sort((a, b) => K12_SYSTEMS.indexOf(a.system) - K12_SYSTEMS.indexOf(b.system)
+      || grades(a) - grades(b) || String(a.id).localeCompare(String(b.id)));
+}
+
+function loadKey() {
+  return String(process.env.OPENROUTER_KEY || process.env.OPENROUTER_API_KEY || '').trim();
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function embedBatch(key, texts) {
-  const resp = await fetch('https://openrouter.ai/api/v1/embeddings', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${key}`,
-      'HTTP-Referer': 'https://www.teachany.cn',
-      'X-Title': 'TeachAny-PBL-Embed-Build',
-    },
-    body: JSON.stringify({ model: MODEL, input: texts, dimensions: DIM }),
+  const body = JSON.stringify({
+    model: PBL_EMBED_MODEL,
+    input: texts,
+    dimensions: PBL_EMBED_DIM,
   });
-  const raw = await resp.text();
-  if (!resp.ok) throw new Error(`embed ${resp.status}: ${raw.slice(0, 200)}`);
-  const data = JSON.parse(raw);
-  const items = data?.data || [];
-  if (items.length !== texts.length) throw new Error(`embed count mismatch ${items.length}/${texts.length}`);
-  return items.sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map(x => x.embedding.map(Number));
+  let lastErr;
+  for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
+    try {
+      const resp = await fetch('https://openrouter.ai/api/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+          'HTTP-Referer': 'https://www.teachany.cn',
+          'X-Title': 'TeachAny-PBL-Embed-Build',
+        },
+        body,
+      });
+      const raw = await resp.text();
+      if (!resp.ok) {
+        if (resp.status === 429 || resp.status >= 500) {
+          lastErr = new Error(`embed ${resp.status}: ${raw.slice(0, 160)}`);
+          if (attempt < RETRY_DELAYS.length) {
+            await sleep(RETRY_DELAYS[attempt]);
+            continue;
+          }
+        }
+        throw new Error(`embed ${resp.status}: ${raw.slice(0, 200)}`);
+      }
+      const data = JSON.parse(raw);
+      const items = data?.data || [];
+      if (items.length !== texts.length) {
+        throw new Error(`embed count mismatch ${items.length}/${texts.length}`);
+      }
+      const vectors = [...items]
+        .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+        .map(x => (x.embedding || []).map(Number));
+      for (const vec of vectors) {
+        if (vec.length !== PBL_EMBED_DIM) {
+          throw new Error(`embedding dim mismatch: expected ${PBL_EMBED_DIM}, got ${vec.length}`);
+        }
+        if (vec.some(n => !Number.isFinite(n))) throw new Error('embedding contains non-finite value');
+      }
+      const usage = data.usage || {};
+      return {
+        vectors,
+        promptTokens: Number(usage.prompt_tokens) || 0,
+        costUsd: Number.isFinite(Number(usage.cost))
+          ? Number(usage.cost)
+          : (Number(usage.prompt_tokens) || 0) / 1e6 * 0.01,
+      };
+    } catch (e) {
+      lastErr = e;
+      // 4xx（除 429）通常是模型/参数错误，重试无意义。
+      if (attempt >= RETRY_DELAYS.length || /^embed 4\d\d/.test(e.message || '')) break;
+      await sleep(RETRY_DELAYS[attempt] || 1500);
+    }
+  }
+  throw lastErr;
 }
 
 async function main() {
-  const dryRun = process.argv.includes('--dry-run');
-  const useLocal = process.argv.includes('--local');
-  const limitArg = process.argv.find(a => a.startsWith('--limit='));
-  const limit = limitArg ? parseInt(limitArg.split('=')[1], 10) : 0;
-
-  let nodes = collectNodes();
-  console.log(`收集 K12 CN 节点: ${nodes.length}`);
+  const builder = await loadBuilder();
+  let nodes = collectTargetNodes(builder, scope);
+  console.log(`统一索引节点集合: ${nodes.length}（scope=${scope}）`);
+  let enrichment = null;
+  if (scope === 'university') {
+    // 构建脚本通过 loadBuilder() 的 localFetch 自动加载同一份 overlay，与浏览器/运行时同源。
+    // 覆盖度不足时明确报错，避免用「半加厚」文本重建向量索引。
+    const covered = nodes.filter(n => n.curriculumEnriched && n.definition_zh).length;
+    enrichment = { source: 'data/pbl/university-enrichment.json', covered, total: nodes.length };
+    console.log(`大学层中文课程信息: ${covered}/${nodes.length} 节点`);
+    if (!limit && covered < nodes.length * 0.99) {
+      throw new Error(`中文增强覆盖不足 ${covered}/${nodes.length}，拒绝构建大学层向量索引`);
+    }
+  }
   if (limit > 0) nodes = nodes.slice(0, limit);
 
+  const items = nodes.map(n => ({ id: n.id, name: n.name, text: builder._nodeEmbedText(n) }));
+  const avgChars = Math.round(items.reduce((s, x) => s + x.text.length, 0) / Math.max(1, items.length));
+  const maxChars = items.reduce((s, x) => Math.max(s, x.text.length), 0);
+  console.log(`节点文本: avg ${avgChars} chars, max ${maxChars} chars`);
   if (dryRun) {
-    nodes.slice(0, 5).forEach(n => console.log('-', n.name, '|', n.text.slice(0, 80)));
+    items.slice(0, 5).forEach(n => console.log('-', n.id, n.name, '|', n.text.slice(0, 100)));
+    const estTokens = Math.ceil(items.reduce((s, x) => s + x.text.length, 0) * 0.9);
+    console.log(`dry-run: 目标模型 ${PBL_EMBED_MODEL} @${PBL_EMBED_DIM}，未调用 API，未写入 ${outPath}`);
+    console.log(`token 粗估 ${estTokens}，按当前 $0.01/M 约 $${(estTokens / 1e6 * 0.01).toFixed(5)}`);
     return;
   }
 
   const built = [];
+  let promptTokens = 0;
+  let costUsd = 0;
+  const usedModel = useLocal ? LOCAL_MODEL : PBL_EMBED_MODEL;
 
   if (useLocal) {
-    console.log('使用本地 hash 向量（无需 API，精度低于 OpenAI embed）');
-    nodes.forEach(n => built.push({ id: n.id, e: localHashEmbed(n.text) }));
+    console.log(`本地 hash 模式（无需 API）：model=${LOCAL_MODEL}, dim=${PBL_EMBED_DIM}`);
+    for (const n of items) built.push({ id: n.id, e: localHashEmbed(n.text) });
   } else {
     const key = loadKey();
     if (!key) {
-      console.warn('无 OPENROUTER_KEY，回退 --local');
-      nodes.forEach(n => built.push({ id: n.id, e: localHashEmbed(n.text) }));
-    } else {
-      for (let i = 0; i < nodes.length; i += BATCH) {
-        const batch = nodes.slice(i, i + BATCH);
-        process.stdout.write(`embed ${i + 1}-${i + batch.length}/${nodes.length} ... `);
-        try {
-          const vecs = await embedBatch(key, batch.map(n => n.text));
-          batch.forEach((n, j) => built.push({ id: n.id, e: vecs[j] }));
-          console.log('ok');
-        } catch (e) {
-          console.error('API 失败，对本批使用 local hash:', e.message);
-          batch.forEach(n => built.push({ id: n.id, e: localHashEmbed(n.text) }));
-        }
-        await new Promise(r => setTimeout(r, 300));
-      }
+      console.error('缺少 OPENROUTER_KEY / OPENROUTER_API_KEY；拒绝静默回退到 hash。需要离线构建请显式加 --local。');
+      process.exit(1);
+    }
+    console.log(`开始调用 ${PBL_EMBED_MODEL} @${PBL_EMBED_DIM}，${items.length} 节点 / 每批 ${batchSize}`);
+    for (let i = 0; i < items.length; i += batchSize) {
+      const batch = items.slice(i, i + batchSize);
+      process.stdout.write(`embed ${i + 1}-${i + batch.length}/${items.length} ... `);
+      const res = await embedBatch(key, batch.map(n => n.text));
+      batch.forEach((n, j) => built.push({
+        id: n.id,
+        // 4 位小数与旧索引精度一致，cosine 误差可忽略，体积约降至原始浮点输出的 1/3。
+        e: res.vectors[j].map(v => Number(v.toFixed(4))),
+      }));
+      promptTokens += res.promptTokens;
+      costUsd += res.costUsd;
+      console.log(`ok (tokens ${res.promptTokens}, cost $${res.costUsd.toFixed(6)})`);
+      await sleep(150);
     }
   }
 
-  const usedModel = useLocal || !loadKey() ? LOCAL_MODEL : MODEL;
+  const uniqueIds = new Set(built.map(n => n.id));
+  if (built.length !== items.length || uniqueIds.size !== items.length) {
+    throw new Error(`构建结果不完整或 ID 重复: built=${built.length}, unique=${uniqueIds.size}, expected=${items.length}`);
+  }
+  const bad = built.find(n => !Array.isArray(n.e) || n.e.length !== PBL_EMBED_DIM || n.e.some(v => !Number.isFinite(v)));
+  if (bad) throw new Error(`节点向量无效: ${bad.id}`);
+
+  const systems = {};
+  items.forEach(n => {
+    const sys = builder.unifiedIndex.get(n.id)?.system || 'unknown';
+    systems[sys] = (systems[sys] || 0) + 1;
+  });
   const out = {
-    version: 1,
+    version: 3,
+    scope,
     model: usedModel,
-    dim: DIM,
+    dim: PBL_EMBED_DIM,
     builtAt: new Date().toISOString(),
     count: built.length,
+    textVersion: TEXT_VERSION,
+    enrichment,
+    systems,
+    usage: useLocal ? null : { promptTokens, costUsd: Number(costUsd.toFixed(6)) },
     nodes: built,
   };
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify(out));
-  const mb = (fs.statSync(OUT).size / 1024 / 1024).toFixed(2);
-  console.log(`✅ wrote ${OUT} (${built.length} nodes, ${mb} MB)`);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const tmpPath = `${outPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(out));
+  fs.renameSync(tmpPath, outPath);
+  const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2);
+  console.log(`✅ wrote ${outPath} (${built.length} nodes, model=${usedModel}, dim=${PBL_EMBED_DIM}, ${mb} MB)`);
+  if (!useLocal) console.log(`本次构建：tokens=${promptTokens}，实际费用 $${costUsd.toFixed(6)}`);
 }
 
 main().catch(e => {
-  console.error(e);
+  console.error(e?.stack || e);
   process.exit(1);
 });

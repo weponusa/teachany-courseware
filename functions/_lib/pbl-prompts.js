@@ -12,6 +12,7 @@ import {
   stripStructuredGoal,
   buildCompactUserContext,
   compactBlueprintHeader,
+  formatCourseInfo,
 } from './pbl-context.js';
 import {
   inferTopicKnowledgeAnchors,
@@ -96,7 +97,7 @@ const OPEN_SUBJECTS_HINT = '按题目与交付物延展思考后自然选取，�
 
 const TYPE_PROFILES = {
   'engineering': { label: '工程研发/制作', moduleWord: '工程子系统（原理 / 装置结构 / 控制实现 / 测试迭代）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '覆盖原理→装置→实验→必要定量；定量计算节点≤20%' },
-  'scientific-inquiry': { label: '科学探究/实验', moduleWord: '探究环节（问题假设 / 变量设计 / 数据采集 / 分析结论）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '必须含实验设计与数据分析类节点；理论与实验并重' },
+  'scientific-inquiry': { label: '科学探究/实验', moduleWord: '探究环节（问题假设 / 变量设计 / 数据采集 / 分析结论）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '仅在实际步骤涉及实验设计或数据分析时匹配相应节点；理论与实验并重' },
   'consumer-decision': { label: '消费决策/方案对比', moduleWord: '决策环节（需求调研 / 技术原理对比 / 成本测算 / 决策报告）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '交付物是决策报告/对比表；须含与对象相关的原理/测算节点；禁止工业研发节点' },
   'social-inquiry': { label: '社会调查/田野研究', moduleWord: '调查环节（选题抽样 / 资料收集 / 整理统计 / 结论报告）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '核心是调查方法、数据统计与报告写作；节点须服务交付物' },
   'humanities-literary': { label: '人文/文学/语言', moduleWord: '创作环节（立意选材 / 阅读积累 / 结构表达 / 修改展示）', subjectsHint: OPEN_SUBJECTS_HINT, redlines: '围绕阅读、写作、表达、文化理解；题目涉及时可自然引入相关学科' },
@@ -349,7 +350,7 @@ const DECOMPOSE_DEPTH_BLOCK = `## 拆解深度（硬性，违反则视为无效�
 - 每 phase：steps≥2条且互不重复；deliverable 是具体表/图/报告名（≤20字），不是「阶段成果」「方案」「探究任务」
 - steps 须嵌入题目中的具体对象/专名/指标，且含可验收要素（数量/次数/表格列名/图表类型/数据来源之一）
 - steps 示范格式：「统计近3个月用电量并制成折线图，标注数据来源与异常值处理方式」
-- knowledgeHints 是检索词（2-5个/阶段），不是课标节点名
+- knowledgeHints 只写本阶段具体操作需要的课程概念（0-3个），没有则留空；禁止复制项目标题、工具清单、“设计/确定/数据/报告”等泛词或其他方案的知识
 - tools 写方法指导（题型配比/统计规范/论证结构/变量对照），禁文具耗材清单
 - 禁止空泛步骤：「查阅资料并分析」「开展调查研究」「完成本阶段任务」「撰写研究报告初稿」「进行调研工作」`;
 
@@ -489,14 +490,14 @@ function systemPromptMatch(complex, goal, projectSpec = null) {
   const base = `PBL 课标路径编排。${formatTopicAnchorBlock(goal)}｜${typeGuardrailBlock(goal)}
 
 选点门禁：①reason以「模块：」开头 ②删掉会卡住该模块才选 ③名称须来自候选列表。
-角色：foundation/bridge/core。标准：贴合交付物>凑学科；精准5-8个。
+角色：foundation/bridge/core。以实际步骤和交付物为准，无直接证据允许 matched 为空，不凑学科或数量。
 禁：编造节点、泛素养、空话steps、跑题凑数。${ANTI_VACUUM_BLOCK}${polPsychHint}`;
 
   if (!complex) {
     return `${base}
 
 ## 输出要求（常规项目）
-- matched 8-${PBL_MAX_MATCHED_NORMAL} 个，foundation/bridge/core 均有，覆盖至少 2 个模块
+- matched 最多 ${PBL_MAX_MATCHED_NORMAL} 个，按实际用途分配角色
 - 每个 matched 的 reason 以「模块：」开头
 - dependsOn 构成 DAG；pathOrder 满足依赖顺序
 - projectPhases 3-5 阶段，每阶段 literacy 六维（知识/方法/能力/态度/情感/价值观）各 1 句，结合学科与项目类型，禁止套话
@@ -509,9 +510,7 @@ function systemPromptMatch(complex, goal, projectSpec = null) {
   return `${base}
 
 ## 输出要求（复杂项目）
-- matched 5-10 个；覆盖至少 3 个模块，每个模块 1-2 个节点即可
-- 节点不够时宁可少选，不要凑无关课标
-- foundation 1-2、bridge 2-3、core 2-3
+- matched 最多 10 个；只覆盖有直接依据的模块，角色不设配额
 - knowledgeNames / techRoute 只能出现候选列表中存在的名称
 
 只返回 JSON，不要 markdown，不要任何解释文字。`;
@@ -553,7 +552,7 @@ ${formatTopicAnchorBlock(goal)}｜类型：${p.label}
 1. 写清 drivingQuestion、最终 deliverable、约束与验收标准
 2. 给出 ${schemeCount} 套 **实质不同** 的方案（schemes），差异在：样本或对象、对照设计、周期、工具深度、课堂可行性，禁止只改标题
 3. 推荐方案含 4-5 个阶段（phases），每阶段 ≥2 条 **具体可执行** steps（含变量、指标、次数、仪器或表格名）
-4. knowledgeHints 可留空 [] 或每阶段 0-3 个检索词；**不要编造课标节点名**
+4. knowledgeHints 只写该阶段操作需要的 0-3 个课程概念，没有则留空 []。避免“确定、设计、数据、报告”等泛词，**不要编造课标节点名**
 
 ## 质量要求（简洁）
 - steps 写「做什么+怎么做+产出什么」，禁止「查阅资料并分析」「完成本阶段」「环境搭建」
@@ -759,12 +758,12 @@ const FORMAT_EXAMPLE_NORMAL = `
 }`;
 
 function userPromptMatch(goal, candidateList, complex, maxMatched, minConf, domainHints, projectBlueprint, bloomProfile = null, archetypeId = null, projectSpec = null) {
-  const matchedRange = complex ? `5-${Math.min(maxMatched, 8)}` : `8-${maxMatched}`;
+  const matchedRange = complex ? Math.min(maxMatched, 8) : maxMatched;
   const externalMax = complex ? 2 : 3;
   const domains = domainHints && domainHints.length ? domainHints : inferProjectDomains(goal);
   const blueprintSection = formatBlueprintForMatch(projectBlueprint);
   const domainSection = domains.length
-    ? `\n模块：${domains.map(d => d.label).join('、')}（每模块≥1 matched）\n`
+    ? `\n模块：${domains.map(d => d.label).join('、')}（仅供定位项目环节，不按模块凑数）\n`
     : '';
 
   const example = complex ? FORMAT_EXAMPLE_COMPLEX : FORMAT_EXAMPLE_NORMAL;
@@ -786,7 +785,7 @@ function userPromptMatch(goal, candidateList, complex, maxMatched, minConf, doma
 ${candidateList}
 ${example}
 
-要求：reason以「模块：」开头；matched ${matchedRange}个、conf≥${minConf}；理工类原理≥2+数学≥1；external 1-${externalMax}个；techRoute≤500字。${typeMatchHints(goal)}`;
+要求：reason以「模块：」开头；matched 最多${matchedRange}个、conf≥${minConf}；只选直接支撑具体步骤的节点，不设学科配额；external 0-${externalMax}个；techRoute≤500字。${typeMatchHints(goal)}`;
 }
 
 // ============================================================
@@ -842,14 +841,20 @@ export function buildPBMessages(stage, payload) {
       const prereq = (n.prerequisiteNames || []).slice(0, 3).join('、') || '无';
       const def = String(n.definition || '').replace(/\s+/g, ' ').slice(0, 72);
       const defPart = def ? ` | ${def}` : '';
-      return `[${i}] ${n.name} | ${gradeStr} | ${subj} | 先修:${prereq}${defPart}`;
+      return `[${i}] ${n.name} | ${gradeStr} | ${subj} | 先修:${prereq}${defPart}${formatCourseInfo(n)}`;
     }).join('\n');
 
     const hints = domainHints && domainHints.length ? domainHints : inferProjectDomains(goal);
     const bloom = bloomProfile || inferBloomFromBlueprint(projectBlueprint);
+    const grades = (candidates || []).map(n => parseInt(n?.grade, 10) || 0);
+    const hasUni = (candidates || []).some((n, i) => n && (n.isUniversity || /大学/.test(String(n.gradeLabel || '')) || grades[i] === 0));
+    const hasK12 = grades.some(g => g >= 1 && g <= 12);
+    const layerHint = hasUni && hasK12
+      ? '\n候选同时含 K12 与大学层知识点：优先选 K12 节点；大学层节点只作可选补充，仅在确需高阶专业支撑且 K12 无法覆盖时少量选取（不超过所选的 1/3）。'
+      : '';
 
     return [
-      { role: 'system', content: systemPromptMatch(complex, goal, projectSpec) },
+      { role: 'system', content: systemPromptMatch(complex, goal, projectSpec) + layerHint },
       {
         role: 'user',
         content: userPromptMatch(goal, candidateList, complex, maxMatched, minConf, hints, projectBlueprint, bloom, archetypeId, projectSpec),

@@ -1,6 +1,9 @@
 /** @internal PBL 课标节点向量：embed 查询 + cosine 工具 */
 
-export const PBL_EMBED_MODEL = 'openai/text-embedding-3-small';
+// 2026-12 独立中文 PBL 评测（30 个非调参样例）中，Qwen3-Embedding-8B@512
+// 在 Top3/MRR/Recall@10 优于 text-embedding-3-small@512，单价约为其 1/2，
+// 且 512 维不增加浏览器索引体积。修改模型/维度必须同步重建 node-embeddings.json。
+export const PBL_EMBED_MODEL = 'qwen/qwen3-embedding-8b';
 export const PBL_EMBED_DIM = 512;
 
 export const CORS = {
@@ -76,8 +79,8 @@ export async function embedText(env, text, opts = {}) {
   }
   const data = JSON.parse(raw);
   const vec = data?.data?.[0]?.embedding;
-  if (!Array.isArray(vec) || !vec.length) {
-    const err = new Error('empty embedding');
+  if (!Array.isArray(vec) || vec.length !== dimensions) {
+    const err = new Error(`embedding dim mismatch: expected ${dimensions}, got ${Array.isArray(vec) ? vec.length : 0}`);
     err.status = 502;
     throw err;
   }

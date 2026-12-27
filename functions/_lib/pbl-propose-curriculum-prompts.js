@@ -3,7 +3,7 @@
  */
 
 import { formatGradeConstraint } from './pbl-grade-constraint.js';
-import { buildCompactUserContext, compactBlueprintPhases } from './pbl-context.js';
+import { buildCompactUserContext, compactBlueprintPhases, formatCourseInfo } from './pbl-context.js';
 
 const SUBJECT_ZH = {
   math: '数学', physics: '物理', chemistry: '化学', biology: '生物',
@@ -23,7 +23,7 @@ function formatCandidateList(candidates) {
     const subj = SUBJECT_ZH[n.subject] || n.subject || '';
     const def = String(n.definition || '').replace(/\s+/g, ' ').slice(0, 72);
     const defPart = def ? ` | ${def}` : '';
-    return `[${i}] ${n.name} | ${gradeStr} | ${subj}${defPart}`;
+    return `[${i}] ${n.name} | ${gradeStr} | ${subj}${defPart}${formatCourseInfo(n)}`;
   }).join('\n');
 }
 
@@ -50,31 +50,37 @@ export function buildProposeCurriculumMessages(payload) {
     deliverable,
     includeBlueprint: true,
   });
-  const minPick = Math.max(5, maxProposed - 4);
   const maxPick = maxProposed;
 
   if (Array.isArray(candidates) && candidates.length > 0) {
     const candidateList = formatCandidateList(candidates);
+    const grades = candidates.map(n => parseInt(n?.grade, 10) || 0);
+    const hasUni = candidates.some((n, i) => n && (n.isUniversity || /大学/.test(String(n.gradeLabel || '')) || grades[i] === 0));
+    const hasK12 = grades.some(g => g >= 1 && g <= 12);
+    const layerHint = hasUni && hasK12
+      ? '\n⑨ 候选同时含 K12 与大学层知识点：优先选 K12 节点；大学层节点只作可选补充，仅在确需高阶专业支撑且 K12 无法覆盖时少量选取（不超过所选的 1/3）。'
+      : '';
     const system = `${adultOrUni ? '大学PBL课标选配' : 'K12 PBL课标选配'}：从下方候选列表选知识点，**只能用 index 引用，禁止编造名称或写候选列表外的节点**。
 
 原则：
 ① 每个节点须支撑蓝图某一具体阶段/步骤（phase 字段写阶段名）
 ② 按 foundation→bridge→core 排序（先修/方法→桥梁→核心）
-③ 选 ${minPick}–${maxPick} 个，宁精勿滥
+③ 最多 ${maxPick} 个，不设下限。没有直接支撑时返回 proposed:[]。仅共享场景、关键词或学科不算相关。
 ④ ${gradeLine || (adultOrUni ? '成人/大学' : 'K12 学段')}
 ⑤ 禁泛素养、禁与交付物无因果联系的凑数
-⑥ 理工/探究类：原理+实验方法+数据处理至少各 1 个（若候选中有）
-⑦ reason 以「模块：」开头，写明该知识点在本项目中的具体用法
+⑥ 只保留对产出有独立贡献的知识；不要用相邻课标冒充器材接线或软件调试。重复覆盖时保留最贴切的一项。
+⑦ reason 以「模块：」开头，说明在哪一步用什么原理完成哪项操作或解释哪条证据；index 照抄方括号内编号。
+${adultOrUni ? '⑧ 大学/成人项目按专业课程覆盖选配：与项目任务同一专业领域、课程要点明确覆盖的模块及其必要先修均可入选，phase 写其支撑的设计环节或课程模块；不以「只是背景知识/偏理论」排除。' : ''}${layerHint}
 
 只返回 JSON，不要 markdown。`;
 
     const user = `${ctx}
-${phases ? `蓝图阶段（选配须覆盖）：\n${phases}\n` : ''}
+${phases ? `按步骤核对选配依据（无需逐阶段分配）：\n${phases}\n` : ''}
 候选课标节点（只能选下列 index）：
 ${candidateList}
 
-返回 JSON：
-{"proposed":[{"index":0,"phase":"对应阶段名","role":"foundation|bridge|core","reason":"模块：…在本项目中用于…"}],"knowledgeChain":"节点递进链（用→连接候选中的名称）","summary":"选配说明"}`;
+返回 JSON，proposed 每项含 index（整数）、phase（对应阶段名）、role（foundation/bridge/core）、reason（模块：…在本项目中用于…）：
+{"proposed":[],"knowledgeChain":"节点递进链（用→连接候选中的名称）","summary":"选配说明"}`;
 
     return [
       { role: 'system', content: system },
@@ -84,7 +90,7 @@ ${candidateList}
 
   const system = `${adultOrUni ? '大学PBL知识点提案' : 'K12 PBL课标提案'}：列应学知识点（须用课标常见表述，便于对齐图谱）。
 
-原则：①支撑具体环节 ②按前置→方法→核心排序(role) ③${adultOrUni ? '专业表述' : '课标常见表述'} ④${gradeLine || (adultOrUni ? '成人/大学' : 'K12')} ⑤${minPick}–${maxPick}个宁精勿滥 ⑥禁泛素养 ⑦须与目标有因果联系 ⑧理工/探究类：原理≥2+数学/数据处理≥1。只返回JSON。`;
+原则：①支撑具体环节 ②按前置→方法→核心排序(role) ③${adultOrUni ? '专业表述' : '课标常见表述'} ④${gradeLine || (adultOrUni ? '成人/大学' : 'K12')} ⑤最多${maxPick}个，不设下限 ⑥禁泛素养 ⑦须写明具体步骤及成果，只有关键词重合则不选。只返回JSON。`;
 
   const user = `${ctx}
 ${phases ? `阶段:${phases}\n` : ''}

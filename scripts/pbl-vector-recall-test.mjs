@@ -28,6 +28,7 @@ function walkTrees(dir, system, nodes) {
             nodes.push({
               id: n.id,
               name: n.name,
+              curriculum_points: n.curriculum_points || [],
               subject,
               system,
               grade: n.grade || 0,
@@ -39,69 +40,12 @@ function walkTrees(dir, system, nodes) {
   }
 }
 
-function localHashEmbed(text, dim = 512) {
-  const vec = new Array(dim).fill(0);
-  const tokens = String(text || '').match(/[\u4e00-\u9fa5a-zA-Z0-9]{2,12}/g) || [];
-  for (const t of tokens) {
-    let h = 2166136261;
-    for (let i = 0; i < t.length; i++) {
-      h ^= t.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    for (let k = 0; k < 5; k++) {
-      const idx = Math.abs((h + k * 2654435761) % dim);
-      vec[idx] += 1;
-    }
-  }
-  const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
-  return vec.map(v => v / norm);
-}
-
-function scoreOverlap(node, goal, blueprint) {
-  const terms = new Set();
-  String(goal || '').match(/[\u4e00-\u9fa5]{2,8}/g)?.forEach(t => terms.add(t));
-  (blueprint?.schemes?.[0]?.phases || []).forEach(p => {
-    (p.knowledgeHints || []).forEach(h => terms.add(h));
-    String(p.phase || '').match(/[\u4e00-\u9fa5]{2,8}/g)?.forEach(t => terms.add(t));
-  });
-  const text = `${node.name} ${(node.curriculum_points || []).join(' ')}`;
-  const name = String(node.name || '');
-  let hit = 0;
-  let max = 0;
-  terms.forEach(t => {
-    if (!t || t.length < 2) return;
-    max += 3;
-    if (name.includes(t)) hit += 3;
-    else if (text.includes(t)) hit += 1;
-  });
-  return max > 0 ? hit / max : 0;
-}
-
-function cosine(a, b) {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  const d = Math.sqrt(na) * Math.sqrt(nb);
-  return d > 0 ? dot / d : -1;
-}
-
-function buildVectorQuery(goal, blueprint) {
-  const scheme = blueprint?.schemes?.find(s => s.id === blueprint.recommendedSchemeId)
-    || blueprint?.schemes?.[0];
-  const parts = [`项目目标：${goal}`];
-  (scheme?.phases || []).forEach((p, i) => {
-    const steps = (p.steps || []).slice(0, 3).join('；');
-    const hints = (p.knowledgeHints || []).join('、');
-    parts.push(`阶段${i + 1}·${p.phase || ''}：${steps}`);
-    if (hints) parts.push(`检索：${hints}`);
-  });
-  return parts.join('\n');
-}
+// 复用浏览器实现，禁止离线测试向线上请求嵌入。
+const win = {};
+new Function('window', 'fetch', fs.readFileSync(path.join(ROOT, 'assets/scripts/pbl-path.js'), 'utf8'))(
+  win, async () => { throw new Error('offline test'); },
+);
+const builder = win.PBLPathBuilder;
 
 const FIXTURES = {
   'car-cost': {
@@ -153,23 +97,33 @@ const allNodes = [];
 walkTrees(path.join(ROOT, 'data/trees/cn'), 'cn', allNodes);
 const pool = allNodes.filter(n => n.grade >= 7 && n.grade <= 12);
 
-const query = buildVectorQuery(fixture.goal, fixture.blueprint);
-const qVec = localHashEmbed(query, dim);
-
-const scored = [];
-for (const n of pool) {
-  const e = map.get(n.id);
-  if (!e || e.length !== qVec.length) continue;
-  const cos = cosine(qVec, e);
-  const lex = scoreOverlap(n, fixture.goal, fixture.blueprint);
-  const s = cos * 0.25 + lex * 0.75;
-  if (s > 0.08) scored.push({ ...n, score: s });
+builder.unifiedIndex = new Map(allNodes.map(n => [n.id, n]));
+builder._embeddingsLoaded = true;
+builder.pblEmbedDim = dim;
+builder.pblEmbeddingsMap = map;
+builder.pblEmbedModel = emb.model;
+const blueprint = builder._deriveBlueprintKnowledgeSeeds(fixture.goal, fixture.blueprint);
+const query = builder._buildVectorQuery(fixture.goal, blueprint);
+// 真实索引自检：同一节点的向量用于查询时应命中自身（允许同向量并列）。
+const probe = pool.find(n => map.get(n.id)?.length === dim);
+if (!probe) throw new Error('索引没有与课标池对应的向量');
+const probeBuilder = Object.create(builder);
+probeBuilder._embedPBLQuery = async () => map.get(probe.id);
+if (emb.model !== 'local-hash-v1') {
+  const found = await probeBuilder._retrieveByVectorSimilarity(pool, fixture.goal, blueprint, pool.length);
+  const self = found.find(n => n.id === probe.id);
+  if (!self || self._vectorScore < 0.9999 || found[0]._vectorScore - self._vectorScore > 1e-6) {
+    throw new Error('预计算向量自检失败');
+  }
+  // 不能把本地哈希查询与线上模型向量做余弦比较，即使两者恰好同维。
+  builder.pblEmbedModel = 'local-hash-v1';
+  builder.pblEmbeddingsMap = new Map(pool.map(n => [n.id, builder._localHashEmbed(builder._nodeEmbedText(n), dim)]));
 }
-scored.sort((a, b) => b.score - a.score);
-const top = scored.slice(0, 20);
+const top = (await builder._retrieveByVectorSimilarity(pool, fixture.goal, blueprint, 20))
+  .map(n => ({ ...n, score: n._vectorScore }));
 
 console.log(`\n=== 向量召回烟测: ${CASE} ===`);
-console.log(`索引: ${map.size} 节点, model=${emb.model}, pool=${pool.length}`);
+console.log(`预计算索引: ${map.size} 节点, model=${emb.model}; 离线项目检索: ${builder.pblEmbedModel}, pool=${pool.length}`);
 console.log(`Query 片段: ${query.slice(0, 120)}…\n`);
 console.log('Top 20:');
 top.forEach((n, i) => {
