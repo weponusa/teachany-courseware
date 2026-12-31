@@ -11,9 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const source = 'assets/scripts/pbl-path.js';
 const read = file => readFileSync(resolve(root, file), 'utf8');
 const baseline = process.argv.find(arg => arg.startsWith('--baseline='))?.split('=')[1];
-let recallAPI;
 async function localFetch(uri, init) {
-  if (String(uri).endsWith('/api/pbl/recall') && recallAPI) return recallAPI(JSON.parse(init.body));
   const path = resolve(root, String(uri).split('?')[0]);
   if (!path.startsWith(root) || !existsSync(path) || !statSync(path).isFile()) return new Response('', {status: 404});
   return new Response(readFileSync(path));
@@ -134,23 +132,10 @@ test('地点锚点保留在检索中，但不能据此把气候或地形当作�
   assert.ok(b._getTopicAnchors(place).recallTerms.includes('英国'));
   assert.ok(!b._directConceptFallback(place, null, null, pool).some(n => n.subject === 'geography'));
 });
-test('Jev 返回合法、空和异常结果，拒绝越界 ID 和伪造学科', async () => {
-  const scoped = Object.create(b);
-  scoped._activeProjectSpec = {gradeLevel:'junior', task:goal, subject:'math'};
-  const requests = [];
-  const recall = () => scoped._jevCatalogRecall(goal, plan(goal), ['cn'], pool);
-  recallAPI = ({items}) => {
-    requests.push(items);
-    return Response.json({scores:[{id:'fake',noul:1}, ...items.filter(n => n.id === target).map(n => ({...n, subject:'wrong', noul:0.93}))]});
-  };
-  try {
-    assert.deepEqual(ids(await recall()), [target]);
-    assert.ok(requests.every(items => items.length <= 36 && items.every(n => n.subject === 'math')));
-    recallAPI = () => Response.json({scores:[]});
-    assert.equal(await recall(), null);
-    recallAPI = () => { throw Error('offline'); };
-    assert.equal(await recall(), null);
-  } finally { recallAPI = null; }
+test('已移除 Jev 召回，三通道排序（词法/向量/筛选）向量权重高于词法', () => {
+  assert.equal(typeof b._jevCatalogRecall, 'undefined');
+  const ranked = b._rankRecallChannels([main, other], [[other], [main], []], 10);
+  assert.deepEqual(ids(ranked), [target, other.id]);
 });
 test('空提案是有效结论；接口异常才降级；备用请求最多 50 项', async () => {
   const scoped = Object.create(b);

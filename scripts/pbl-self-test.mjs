@@ -58,7 +58,7 @@ function blueprintFixture(c, archetypeData) {
   if (!a?.modules?.length) return { subsystems: [], knowledgeChain: '' };
   return {
     knowledgeChain: a.modules.map(m => m.label).join(' → '),
-    subsystems: a.modules.map(m => ({ id: m.id, name: m.label, keywords: m.hints || [] })),
+    subsystems: a.modules.map(m => ({ id: m.id, name: m.label, keywords: m.hints || [], subjects: m.subjects || [] })),
     schemes: [{
       id: 'A',
       phases: a.modules.map(m => ({
@@ -195,10 +195,16 @@ function pickByBlueprint(pool, blueprint, goal, tagsData, archetype = null, max 
 }
 
 async function callApi(stage, body) {
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: 'https://www.teachany.cn',
+  };
+  const token = process.env.PBL_LOG_TOKEN || process.env.LLM_PROXY_TOKEN || '';
+  if (token) headers['X-Proxy-Token'] = token;
   const resp = await fetch(API, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers,
+    body: JSON.stringify({ stage, ...body }),
   });
   const text = await resp.text();
   let data;
