@@ -531,40 +531,38 @@ class PBLPathBuilder {
     if (this._loadPromise) return this._loadPromise;
 
     const CACHE_KEY = PBLPathBuilder.PBL_INDEX_CACHE_KEY;
-    const LEGACY_CACHE_KEYS = ['teachany_pbl_unified_index_v10'];
+    const LEGACY_CACHE_KEYS = ['teachany_pbl_unified_index_v10', 'teachany_pbl_unified_index_v12'];
     const CACHE_TTL = 1800000;
-    if (!this._skipIndexCache) {
-      try {
-        const cached = localStorage.getItem(CACHE_KEY);
-        if (cached) {
-          const parsed = this._safeJsonParse(cached);
-          const { ts, entries, v } = parsed || {};
-          if (parsed && v === 12 && Date.now() - ts < CACHE_TTL && Array.isArray(entries)) {
-            entries.forEach(([k, vNode]) => {
-              if (!k || !vNode) return;
-              this.unifiedIndex.set(k, vNode);
-              if (vNode.system) {
-                if (!this.systemIndex.has(vNode.system)) this.systemIndex.set(vNode.system, new Set());
-                this.systemIndex.get(vNode.system).add(k);
-              }
-            });
-            this.loaded = true;
-            this._normalizeNodeSourceFlags();
-            console.log(`[PBL] ✅ 从缓存恢复: ${this.unifiedIndex.size} 节点, ${this.systemIndex.size} 课标体系`);
-            await this._loadKnowledgeGraph();
-            await this._applyUnifiedEnhancement();
-            await this._applyUniversityEnrichment();
-            return this.unifiedIndex;
-          }
-        }
-      } catch (e) {
-        console.warn('[PBL] 索引缓存损坏，将重新加载:', e.message);
-        try { localStorage.removeItem(CACHE_KEY); } catch (_e) { /* ignore */ }
-      }
-    }
     LEGACY_CACHE_KEYS.forEach((k) => {
       try { localStorage.removeItem(k); } catch (_e) { /* ignore */ }
     });
+    if (!this._skipIndexCache) {
+      try {
+        const parsed = await this._readUnifiedIndexCache(CACHE_KEY, CACHE_TTL);
+        const { ts, entries, v, enriched } = parsed || {};
+        if (parsed && v === 13 && Date.now() - ts < CACHE_TTL && Array.isArray(entries) && entries.length > 500) {
+          entries.forEach(([k, vNode]) => {
+            if (!k || !vNode) return;
+            this.unifiedIndex.set(k, vNode);
+            if (vNode.system) {
+              if (!this.systemIndex.has(vNode.system)) this.systemIndex.set(vNode.system, new Set());
+              this.systemIndex.get(vNode.system).add(k);
+            }
+          });
+          this.loaded = true;
+          this._normalizeNodeSourceFlags();
+          console.log(`[PBL] ✅ 从缓存恢复: ${this.unifiedIndex.size} 节点, ${this.systemIndex.size} 课标体系`);
+          if (!enriched) {
+            await this._loadKnowledgeGraph();
+            await this._applyUnifiedEnhancement();
+            await this._applyUniversityEnrichment();
+          }
+          return this.unifiedIndex;
+        }
+      } catch (e) {
+        console.warn('[PBL] 索引缓存损坏，将重新加载:', e.message);
+      }
+    }
 
     this._loadPromise = this._doLoad();
     return this._loadPromise;
@@ -1314,7 +1312,52 @@ class PBLPathBuilder {
     }
   }
 
-  static PBL_INDEX_CACHE_KEY = 'teachany_pbl_unified_index_v12';
+  static PBL_INDEX_CACHE_KEY = 'teachany_pbl_unified_index_v13';
+  static PBL_INDEX_IDB_NAME = 'teachany_pbl_cache_db';
+  static PBL_INDEX_IDB_STORE = 'kv';
+
+  _openIndexCacheDB() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => { if (!settled) { settled = true; resolve(val); } };
+      const timer = setTimeout(() => done(null), 2500);
+      try {
+        const req = indexedDB.open(PBLPathBuilder.PBL_INDEX_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(PBLPathBuilder.PBL_INDEX_IDB_STORE)) {
+            db.createObjectStore(PBLPathBuilder.PBL_INDEX_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => { clearTimeout(timer); done(req.result); };
+        req.onerror = () => { clearTimeout(timer); done(null); };
+        req.onblocked = () => { clearTimeout(timer); done(null); };
+      } catch (_e) {
+        clearTimeout(timer);
+        done(null);
+      }
+    });
+  }
+
+  async _readUnifiedIndexCache(key, ttlMs) {
+    const db = await this._openIndexCacheDB();
+    if (!db) return null;
+    try {
+      const record = await new Promise((resolve) => {
+        const tx = db.transaction(PBLPathBuilder.PBL_INDEX_IDB_STORE, 'readonly');
+        const req = tx.objectStore(PBLPathBuilder.PBL_INDEX_IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      if (!record || !record.ts || Date.now() - record.ts >= ttlMs) return null;
+      return record;
+    } catch (_e) {
+      return null;
+    } finally {
+      try { db.close(); } catch (_e) { /* ignore */ }
+    }
+  }
 
   _slimNodeForCache(node) {
     if (!node) return node;
@@ -1371,17 +1414,27 @@ class PBLPathBuilder {
   _persistUnifiedIndexCache() {
     if (this._skipIndexCache) return;
     const CACHE_KEY = PBLPathBuilder.PBL_INDEX_CACHE_KEY;
-    try {
-      const entries = [];
-      for (const [k, v] of this.unifiedIndex.entries()) {
-        entries.push([k, this._slimNodeForCache(v)]);
-        if (entries.length >= 10000) break;
-      }
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), v: 12, entries }));
-    } catch (e) {
-      console.warn('[PBL] 索引缓存写入跳过:', e.message);
-      try { localStorage.removeItem(CACHE_KEY); } catch (_e) { /* ignore */ }
+    if (typeof indexedDB === 'undefined') return;
+    const entries = [];
+    for (const [k, v] of this.unifiedIndex.entries()) {
+      entries.push([k, this._slimNodeForCache(v)]);
+      if (entries.length >= 12000) break;
     }
+    const payload = { ts: Date.now(), v: 13, enriched: true, entries };
+    this._openIndexCacheDB().then((db) => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(PBLPathBuilder.PBL_INDEX_IDB_STORE, 'readwrite');
+        tx.objectStore(PBLPathBuilder.PBL_INDEX_IDB_STORE).put(payload, CACHE_KEY);
+        tx.oncomplete = () => { try { db.close(); } catch (_e) { /* ignore */ } };
+        tx.onerror = () => { try { db.close(); } catch (_e) { /* ignore */ } };
+      } catch (e) {
+        console.warn('[PBL] IndexedDB 索引缓存写入跳过:', e.message);
+        try { db.close(); } catch (_e) { /* ignore */ }
+      }
+    }).catch((e) => {
+      console.warn('[PBL] IndexedDB 索引缓存打开失败:', e.message);
+    });
   }
 
   /** 浅拷贝蓝图（避免 JSON 深拷贝在大蓝图时栈溢出） */
@@ -1430,61 +1483,9 @@ class PBLPathBuilder {
     return Array.isArray(val) ? val : [];
   }
 
-  _normalizePlaceRequirement(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const list = (value, limit = 8) => [...new Set(
-      (Array.isArray(value) ? value : (value ? [value] : []))
-        .map(item => String(item || '').trim())
-        .filter(Boolean)
-    )].slice(0, limit);
-    return {
-      campusOnly: raw.campusOnly === true || raw.campus_only === true,
-      object: String(raw.object || '').trim().slice(0, 120),
-      see: list(raw.see),
-      evidence: list(raw.evidence),
-      activities: list(raw.activities),
-      queryGroups: this._asArray(raw.queryGroups).slice(0, 6).map((group, index) => ({
-        keywords: list(group?.keywords),
-        types: list(group?.types, 6),
-        priority: Number.isFinite(Number(group?.priority)) ? Number(group.priority) : index + 1,
-        purpose: String(group?.purpose || '').slice(0, 80),
-      })).filter(group => group.keywords.length || group.types.length),
-      reject: list(raw.reject || raw.reject_names, 12),
-      accessNeeds: list(raw.accessNeeds),
-      reason: String(raw.reason || '').trim().slice(0, 160),
-    };
-  }
-
-  _alignBlueprintVenueWithRequirement(blueprint) {
-    const requirement = blueprint?.placeRequirement;
-    if (!requirement || !blueprint?.schemes?.length) return blueprint;
-    const scheme = blueprint.schemes.find(s => s.id === blueprint.recommendedSchemeId) || blueprint.schemes[0];
-    if (!scheme?.phases?.length) return blueprint;
-    if (requirement.campusOnly) {
-      scheme.phases.forEach(phase => {
-        if (/校外|实地/.test(String(phase.venue || ''))) {
-          phase.venue = '校内/校园';
-          delete phase.venueKind;
-        }
-      });
-      return blueprint;
-    }
-    if (scheme.phases.some(phase => /校外|实地/.test(String(phase.venue || '')))) return blueprint;
-    const phase = scheme.phases.find(item => /实地|数据收集|观察|采样|访谈|考察/.test(
-      `${item.phase || ''} ${(item.steps || []).join(' ')}`
-    )) || scheme.phases.find(item => {
-      const text = `${item.phase || ''} ${(item.steps || []).join(' ')}`;
-      return /调查|调研/.test(text) && !/调查设计|调研设计/.test(text);
-    }) || scheme.phases[Math.min(1, scheme.phases.length - 1)];
-    phase.venue = '校外/实地';
-    phase.venueKind = 'off-campus';
-    return blueprint;
-  }
-
   _normalizeBlueprint(bp) {
     if (!bp || typeof bp !== 'object') return bp;
     const out = { ...bp };
-    out.placeRequirement = this._normalizePlaceRequirement(out.placeRequirement);
     out.reportOutline = this._asStringArray(out.reportOutline);
     out.formativeCheckpoints = this._asStringArray(out.formativeCheckpoints);
     out.collaborationRoles = Array.isArray(out.collaborationRoles) ? out.collaborationRoles : [];
@@ -1508,7 +1509,7 @@ class PBLPathBuilder {
       })),
     }));
     if (typeof out.drivingQuestion !== 'string') out.drivingQuestion = out.drivingQuestion ? String(out.drivingQuestion) : '';
-    return this._alignBlueprintVenueWithRequirement(out);
+    return out;
   }
 
   _cloneBlueprint(blueprint) {
@@ -3694,91 +3695,6 @@ class PBLPathBuilder {
     }));
   }
 
-  _selectJevRecall(scored) {
-    const threshold = 0.20;
-    const anchor = 0.70;
-    const ranked = (scored || [])
-      .filter(s => s?.id && s.noul != null && Number(s.noul) >= 0 && Number(s.noul) <= 1)
-      .map(s => ({ ...s, noul: Number(s.noul) }))
-      .sort((a, b) => b.noul - a.noul || a.id.localeCompare(b.id));
-    const maxBy = new Map();
-    for (const row of ranked) {
-      const subject = String(row.subject || '');
-      const prev = maxBy.get(subject);
-      if (prev == null || row.noul > prev) maxBy.set(subject, row.noul);
-    }
-    const subjects = [...maxBy.entries()].filter(([, max]) => max >= anchor).map(([subject]) => subject);
-    return ranked.filter(s => subjects.includes(String(s.subject || '')) && s.noul >= threshold).slice(0, 16);
-  }
-
-  async _jevCatalogRecall(goal, blueprint, activeSystems, pool = [...this.unifiedIndex.values()]) {
-    const spec = this._activeProjectSpec;
-    const band = this._gradeBandFromProjectSpec(spec);
-    if (!band?.explicit || !activeSystems?.includes('cn')) return null;
-    if (spec?.gradeLevel === 'university' || spec?.gradeLevel === 'adult') return null;
-    const task = String(spec?.task || '').trim();
-    if (!task) return null;
-    const deliverable = String(blueprint?.deliverable || '').trim();
-    const items = [];
-    pool.forEach((node) => {
-      if (node.system !== 'cn' || !this._isMatchingPoolNode(node, goal)
-        || !this._passesHardNodeGate(node, goal, this._resolvedArchetype)) return;
-      const grade = parseInt(node.grade, 10) || 0;
-      if (grade < band.minGrade || grade > band.maxGrade) return;
-      const name = String(node.name || '').trim();
-      if (!name) return;
-      if (node.status && node.status !== 'active') return;
-      items.push({
-        id: node.id,
-        name,
-        subject: node.subject || '',
-        point: String((node.curriculum_points || [])[0] || node.definition || '').slice(0, 180),
-      });
-    });
-    if (items.length < 8 || items.length > 500) return null;
-
-    const url = this._getPBLAnalyzeUrl().replace(/\/analyze$/, '/recall');
-    const chunks = [];
-    for (let i = 0; i < items.length; i += 36) chunks.push(items.slice(i, i + 36));
-    const scores = [];
-    let cursor = 0;
-    const runChunk = async () => {
-      while (cursor < chunks.length) {
-        const chunk = chunks[cursor++];
-        const ac = new AbortController();
-        const timer = setTimeout(() => ac.abort(), 25000);
-        try {
-          const resp = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: ac.signal,
-            body: JSON.stringify({ task, deliverable, items: chunk }),
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || data.fallback) throw new Error(data.reason || data.error || `recall ${resp.status}`);
-          const requested = new Map(chunk.map(item => [item.id, item]));
-          for (const s of data.scores || []) {
-            const item = requested.get(s?.id);
-            if (item) scores.push({ ...item, noul: s.noul });
-          }
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-    };
-    try {
-      await Promise.all([runChunk(), runChunk(), runChunk()]);
-    } catch (e) {
-      console.warn('[PBL] Jev 召回失败，回退关键词:', e.message);
-      return null;
-    }
-    const kept = this._selectJevRecall(scores);
-    const nodes = kept.map(s => this.unifiedIndex.get(s.id)).filter(Boolean);
-    if (!nodes.length) return null;
-    console.info('[PBL] Jev 召回学科', [...new Set(kept.map(s => s.subject))].join(','), kept.map(s => `${s.name}:${s.noul.toFixed(2)}`).join('、'));
-    return nodes.map(n => ({ ...n, matchReason: 'Jev目录召回', confidence: 0.8 }));
-  }
-
   // 加权倒数排名：各通道的原始分数量纲不同。同一通道同一 ID 只投一票。
   _rankRecallChannels(pool, channels, limit, options = {}) {
     const allowed = new Map(pool.map(n => [n.id, n]));
@@ -3786,7 +3702,7 @@ class PBLPathBuilder {
     // 向量通道改用更强的 Qwen3-Embedding-8B 后，在独立中文评测集上纯召回 MRR/Top3 显著优于关键词；
     // 词项通道权重保持 1，向量通道给 2，且只对题名级明确命中（≥40）保留直通加分，
     // 避免中等模糊命中压过向量正确召回（实测 30 例独立集 Top3/MRR 提升，旧 14 例 Top1 保持 14/14）。
-    const weights = [1, 1, 2, 0.5];
+    const weights = channels.length === 3 ? [1, 2, 0.5] : [1, 1, 2, 0.5];
     channels.forEach((rows, channel) => {
       const seen = new Set();
       for (const row of rows || []) {
@@ -8630,18 +8546,15 @@ class PBLPathBuilder {
       .filter(n => this._passesHardNodeGate(n, goal, archetype))
       .filter(n => !this._isNodeAboveBloomCeiling(n, stage1.bloomProfile?.ceiling || 3));
     this._reportPBLStatus(onStatus, '按项目步骤和课标概念检索知识点...');
-    const [semantic, vector] = await Promise.all([
-      this._jevCatalogRecall(goal, projectBlueprint, activeSystems, curriculumPool),
-      this._retrieveByVectorSimilarity(curriculumPool, goal, projectBlueprint, 90).catch(e => {
-        console.warn('[PBL] 向量召回跳过:', e.message);
-        return [];
-      }),
-    ]);
+    const vector = await this._retrieveByVectorSimilarity(curriculumPool, goal, projectBlueprint, 90).catch(e => {
+      console.warn('[PBL] 向量召回跳过:', e.message);
+      return [];
+    });
     const lexical = this._autonomousKeywordRecall(goal, projectBlueprint, archetype, {
       pool: curriculumPool, selectedSystems: activeSystems, limit: 32,
     });
     stage1.filteredCandidates = this._rankRecallChannels(curriculumPool, [
-      lexical, semantic, vector, filterAudit.kept,
+      lexical, vector, filterAudit.kept,
     ], 100);
 
     // 6. 知识点提案 → 图谱对齐 → validate-match（失败回退 index match）

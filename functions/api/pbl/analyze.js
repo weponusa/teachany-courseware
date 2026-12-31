@@ -39,36 +39,6 @@ import {
   resolvePBLStageModelChain,
 } from '../../_lib/llm-backends.js';
 import { logPBLCall } from '../../_lib/pbl-logger.js';
-import { extractJsonObject, mergeJevRemoves, runJevIndependentGate } from '../../_lib/pbl-jev-gate.js';
-
-function jevMetaForClient(gate) {
-  if (!gate) return null;
-  return {
-    fallback: !!gate.fallback,
-    reason: gate.reason || '',
-    threshold: gate.threshold,
-    scored: gate.scored,
-    failed: gate.failed,
-    dropCount: (gate.drops || []).length,
-    elapsedMs: gate.elapsedMs,
-    scores: (gate.scores || []).map(s => ({
-      index: s.index,
-      name: s.name,
-      noul: s.noul,
-      error: s.error || '',
-    })),
-  };
-}
-
-function applyJevContent(rawContent, jevDrops, jevMeta) {
-  if (!jevMeta) return rawContent;
-  try {
-    return JSON.stringify(mergeJevRemoves(extractJsonObject(rawContent), jevDrops, jevMeta));
-  } catch {
-    if (!jevDrops.length) return rawContent;
-    return JSON.stringify(mergeJevRemoves({ remove: [], summary: '' }, jevDrops, jevMeta));
-  }
-}
 
 const PBL_IP_WINDOW_MAP = new Map();
 const PBL_RATE_WINDOW_MS = 60_000;
@@ -176,7 +146,7 @@ export async function onRequestPost(context) {
   if (stage !== 'decompose' && stage !== 'review-decompose' && stage !== 'filter' && stage !== 'match'
     && stage !== 'propose-curriculum' && stage !== 'validate-match'
     && stage !== 'verify-relevance' && stage !== 'review-curriculum'
-    && stage !== 'verify-deps' && stage !== 'refine' && stage !== 'verify-places') {
+    && stage !== 'verify-deps' && stage !== 'refine') {
     return jsonResponse({ error: 'Invalid stage' }, 400);
   }
 
@@ -237,76 +207,8 @@ export async function onRequestPost(context) {
     return jsonResponse({ error: 'Too many linked nodes' }, 400);
   }
 
-  if (stage === 'verify-places') {
-    const t0 = Date.now();
-    const items = Array.isArray(body.items) ? body.items.slice(0, 8) : [];
-    if (!items.length) return jsonResponse({ error: 'items required' }, 400);
-    const gate = await runJevIndependentGate(env, {
-      kind: 'place',
-      goal,
-      deliverable: body.deliverable || '可复核的现场记录',
-      placeLabel: body.placeLabel || '',
-      items,
-    });
-    const result = {
-      fallback: gate.fallback,
-      reason: gate.reason,
-      threshold: gate.threshold,
-      scores: gate.scores,
-      drops: gate.drops,
-    };
-    await logPBLCall(env, {
-      stage,
-      goal,
-      model: 'jev-latest',
-      backend: 'typesafe',
-      complex: false,
-      latencyMs: Date.now() - t0,
-      error: gate.fallback && gate.reason !== 'no-key' ? gate.reason : '',
-      messages: [
-        {
-          role: 'system',
-          content: '校外实践地点独立相关性审核：只根据名称、地图类别和现场证据判断，不猜测展项或开放性。',
-        },
-        {
-          role: 'user',
-          content: JSON.stringify({
-            goal,
-            deliverable: body.deliverable || '可复核的现场记录',
-            placeLabel: body.placeLabel || '',
-            items,
-          }),
-        },
-      ],
-      responseText: JSON.stringify(result),
-      request,
-    });
-    return jsonResponse(result);
-  }
-
-  let matched = Array.isArray(body.matched) ? body.matched : [];
-  let nodes = Array.isArray(body.nodes) ? body.nodes : [];
-  let jevDrops = [];
-  let jevMeta = null;
-  let skipLlm = false;
-
-  if (String(env.PBL_JEV_GATE || '') === 'legacy' && !body.messagesOnly && (stage === 'verify-relevance' || stage === 'review-curriculum')) {
-    const items = stage === 'verify-relevance' ? matched : nodes;
-    const gate = await runJevIndependentGate(env, {
-      goal,
-      deliverable: body.deliverable || '',
-      items,
-    });
-    jevMeta = jevMetaForClient(gate);
-    if (!gate.fallback) {
-      jevDrops = gate.drops || [];
-      const dropSet = new Set(jevDrops.map(d => Number(d.index)));
-      const kept = items.filter(n => !dropSet.has(Number(n.index)));
-      if (stage === 'verify-relevance') matched = kept;
-      else nodes = kept;
-      skipLlm = kept.length === 0;
-    }
-  }
+  const matched = Array.isArray(body.matched) ? body.matched : [];
+  const nodes = Array.isArray(body.nodes) ? body.nodes : [];
 
   let messages;
   try {
@@ -385,26 +287,6 @@ export async function onRequestPost(context) {
     });
   }
 
-  if (skipLlm) {
-    const content = JSON.stringify(mergeJevRemoves({
-      remove: [],
-      summary: `Jev闸门已剔除全部 ${jevDrops.length} 个候选，跳过 LLM`,
-    }, jevDrops, jevMeta));
-    await logPBLCall(env, {
-      stage,
-      goal,
-      model: 'jev-latest',
-      backend: 'typesafe',
-      complex: !!body.complex,
-      latencyMs: jevMeta?.elapsedMs || 0,
-      error: '',
-      messages,
-      responseText: content,
-      request,
-    });
-    return jsonResponse({ content, model: 'jev-latest', backend: 'typesafe' });
-  }
-
   const llmOpts = {
     maxTokens: stage === 'match' ? 8000
       : (stage === 'validate-match' ? 6000
@@ -433,8 +315,7 @@ export async function onRequestPost(context) {
 
   const t0 = Date.now();
   try {
-    const { content: rawContent, model, backendId } = await callBackendLLM(env, messages, llmOpts);
-    const content = applyJevContent(rawContent, jevDrops, jevMeta);
+    const { content, model, backendId } = await callBackendLLM(env, messages, llmOpts);
     const latencyMs = Date.now() - t0;
 
     await logPBLCall(env, {
@@ -453,25 +334,6 @@ export async function onRequestPost(context) {
     return jsonResponse({ content, model, backend: backendId });
   } catch (e) {
     const latencyMs = Date.now() - t0;
-    if (jevDrops.length) {
-      const content = JSON.stringify(mergeJevRemoves({
-        remove: [],
-        summary: 'LLM失败，仅应用Jev闸门',
-      }, jevDrops, jevMeta));
-      await logPBLCall(env, {
-        stage,
-        goal,
-        model: 'jev-latest',
-        backend: 'typesafe',
-        complex: !!body.complex,
-        latencyMs,
-        error: e.message || 'LLM failed',
-        messages,
-        responseText: content,
-        request,
-      });
-      return jsonResponse({ content, model: 'jev-latest', backend: 'typesafe' });
-    }
     await logPBLCall(env, {
       stage,
       goal,
