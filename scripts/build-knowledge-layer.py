@@ -180,15 +180,19 @@ def main() -> int:
                     nodes[nid] = rec
                     continue
                 # 字段级合并：cn/{stage}/ 树（权威教材树）优先于 cn-unified/ 派生树；
-                # 其余情况保留非空值更完整者。
+                # 其余情况保留非空值更完整者（绝不允许 cn-unified/ 反过来用更长列表覆盖 cn/ 的权威关系）。
                 cur = nodes[nid]
-                prefer_new = (rel_s.startswith("cn/") and not str(cur["tree_path"]).startswith("cn/"))
+                cur_is_cn = str(cur["tree_path"]).startswith("cn/")
+                new_is_cn = rel_s.startswith("cn/")
+                prefer_new = (new_is_cn and not cur_is_cn)
                 for k, v in rec.items():
                     if k in ("id", "tree_path", "stage", "curriculum", "status"):
                         continue
                     old = cur.get(k)
                     if prefer_new and v not in (None, "", [], 0, "active"):
                         cur[k] = v
+                    elif cur_is_cn and not new_is_cn and k in ("prerequisites", "extends", "parallel", "grade"):
+                        continue
                     elif not old and v:
                         cur[k] = v
                     elif isinstance(old, list) and isinstance(v, list) and len(v) > len(old):
@@ -308,6 +312,22 @@ def main() -> int:
         km_nodes.append({k: n.get(k) for k in (
             "id", "name", "name_en", "subject", "grade", "domain", "difficulty",
             "definition", "skills", "stage", "curriculum", "tree_path")})
+    km_stage_by = {n["id"]: n["stage"] for n in km_nodes}
+    km_subj_by = {n["id"]: n["subject"] for n in km_nodes}
+    uni_bridge_cnt = sum(
+        1 for e in edges_final
+        if km_stage_by.get(e["source"]) in ("elementary", "middle", "high")
+        and km_stage_by.get(e["target"]) == "university"
+    )
+    sci_elem_cnt = sum(
+        1 for n in km_nodes
+        if n["subject"] == "science" and n["stage"] == "elementary" and n["curriculum"] == "cn-unified"
+    )
+    sci_cross_cnt = sum(
+        1 for e in edges_final
+        if (km_subj_by.get(e["source"]) == "science" and km_subj_by.get(e["target"]) != "science")
+        or (km_subj_by.get(e["target"]) == "science" and km_subj_by.get(e["source"]) != "science")
+    )
     outputs[D / "knowledge-map-data.json"] = {
         "nodes": km_nodes,
         "edges": [{"source": e["source"], "target": e["target"]} for e in edges_final],
@@ -316,7 +336,7 @@ def main() -> int:
             "cnUnifiedNodes": sum(1 for n in km_nodes if n["curriculum"] == "cn-unified"),
             "internationalNodes": sum(1 for n in km_nodes if n["curriculum"] in INTL_CURRICULA),
             "stageBridgeEdges": sum(1 for e in edges_final if e["type"] == "bridge"),
-            "universityBridgeEdges": 0, "sciElementaryNodes": 0, "sciCrossEdges": 0,
+            "universityBridgeEdges": uni_bridge_cnt, "sciElementaryNodes": sci_elem_cnt, "sciCrossEdges": sci_cross_cnt,
             "subjects": sorted(by_subject.keys()), "bySubject": dict(by_subject.most_common()),
             "byGrade": dict(sorted(by_grade.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99)),
             "edgeTypes": dict(Counter(e["type"] for e in edges_final)),
