@@ -229,7 +229,8 @@ function builtinCourseFor(nodeId, meta) {
     emoji: '📖',
     likes: getLikeCount(cid, 0),
     source: SOURCE.BUILTIN_LESSON,
-    url: `./node-lesson.html?node=${encodeURIComponent(nodeId)}`,
+    // 直接带上分片编号：精讲页可跳过 1.3MB 的 index.json，只拉一个分片（大陆链路更稳）
+    url: `./node-lesson.html?node=${encodeURIComponent(nodeId)}&s=${meta.s || ""}`,
     path: '',
     has_tts: false,
     has_video: false,

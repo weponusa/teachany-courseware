@@ -41,6 +41,7 @@ state = {
     "imu": {"ax": 0, "ay": 0, "az": 1, "gx": 0, "gy": 0, "gz": 0},
     "error": "",
     "dir": {"x": 1, "y": 1, "swap": 0},
+    "dir_echo": "",        # 板子收到 DIR 命令后的回显，用于确认两端同步
 }
 clients = set()
 clients_lock = threading.Lock()
@@ -117,6 +118,8 @@ def serial_loop():
                     raw, buf = buf.split(b"\n", 1)
                     line = raw.decode("utf-8", "replace").strip()
                     if "imu accel" not in line:
+                        if line.startswith("[onboard_35] dir "):
+                            state["dir_echo"] = line
                         continue
                     imu = parse_line(line)
                     if not imu:
