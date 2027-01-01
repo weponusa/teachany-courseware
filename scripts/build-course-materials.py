@@ -140,33 +140,50 @@ def overlap_ratio(a: set[str], b: set[str]) -> float:
 
 
 def content_consistency(name: str, name_en: str, md: str, points: list[str]) -> dict:
-    """分别核对「课标要点是否贴合节点名」与「2026-08 讲稿是否贴合课标要点」。
+    """中英文术语三向互证，只在「要点、讲稿、节点名三者互相都不搭」时判为内容错位。
 
-    中英文分开判定：国际课标要点多为英文，须与 name_en 比对；大学要点为中文，与中文名比对。
+    避免两类历史误报：
+      - 机翻中文名（场扩展/根检验）与规范中文讲稿（域扩张/Root Test）字面不同；
+      - 国际课标一条 syllabus 条款（SL 1.5 / 2.7 PED）被多个主题节点合法共享。
     """
+    if not md:
+        return {"review_needed": False, "reason": ""}
     ptxt = " ".join(points[:2])
+    head = clean(" ".join(str(md or "").splitlines()[:12]), 600)
     nb, nbe = cjk_bigrams(name), en_tokens(name_en) | en_tokens(name)
     pb_zh, pb_en = cjk_bigrams(ptxt), en_tokens(ptxt)
-    point_ok = max(overlap_ratio(nb, pb_zh), overlap_ratio(nbe, pb_en)) >= 0.12
-    head = clean(" ".join(str(md or "").splitlines()[:8]), 400)
-    hb = cjk_bigrams(head)
-    # 讲稿是中文：与中文要点或中文节点名比对；无讲稿时不判 lecture
-    lecture_ok = (not md) or max(overlap_ratio(hb, pb_zh), overlap_ratio(hb, nb)) >= 0.10
-    # 只有「讲稿确实按错位要点生成」或「带明确 syllabus 编号的条款与节点主题不符」
-    # 才需要人工核对；通用课程框架文字/纯语言差异不算内容错位。
-    # 只有英文 syllabus 条款才用「编号与节点主题不符」判错位；中文增强要点（含 G1/F1 等术语）
-    # 与英文节点名无法直接做 2-gram 比对，不应误报。
-    zh_ratio = len(re.findall(r"[\u4e00-\u9fa5]", ptxt)) / max(1, len(ptxt))
-    specific_standard = zh_ratio < 0.15 and bool(
-        re.search(r"\b\d+\.\d+|\b[A-Z]{1,3}\d|HSA-|HSG-|C\d\.\d|A\d\.\d", ptxt))
-    if lecture_ok and (point_ok or not specific_standard):
+    hb_zh, hb_en = cjk_bigrams(head), en_tokens(head)
+    # 信号 1：讲稿 ↔ 课标要点；信号 2：讲稿 ↔ 节点身份；信号 3：要点 ↔ 节点身份
+    s1 = max(overlap_ratio(pb_zh, hb_zh), overlap_ratio(pb_en, hb_en))
+    s2 = max(overlap_ratio(nb, hb_zh), overlap_ratio(nbe, hb_en))
+    s3 = max(overlap_ratio(nb, pb_zh), overlap_ratio(nbe, pb_en))
+    best = max(s1, s2, s3)
+    if s1 >= 0.12 or s2 >= 0.12:
+        # 讲稿与要点或节点身份至少一方自洽 → 内容可用
+        # 例外：带编号的英文 syllabus 条款与节点名完全不搭、且讲稿正是按该条款写的
+        # （如 PED 条款挂到「货币与银行」），属于真实的历史错位，需人工核对。
+        zh_ratio = len(re.findall(r"[\u4e00-\u9fa5]", ptxt)) / max(1, len(ptxt))
+        numbered = zh_ratio < 0.15 and bool(
+            re.search(r"\b\d+\.\d+|\b[A-Z]{1,3}\d|HSA-|HSG-|C\d\.\d|A\d\.\d", ptxt))
+        if s1 >= 0.12 and s3 < 0.12 and numbered:
+            return {"review_needed": True,
+                    "reason": "带编号 syllabus 条款与节点主题不符，且中文讲稿按该错位条款生成；做课前需核对课标原文",
+                    "misassigned_points": True,
+                    "signals": {"lecture_vs_points": round(s1, 3), "lecture_vs_name": round(s2, 3),
+                                "points_vs_name": round(s3, 3)}}
         return {"review_needed": False, "reason": ""}
-    reasons = []
-    if not point_ok:
-        reasons.append("课标要点与节点名语义重合度偏低，做课前请核对 syllabus 条款")
-    if not lecture_ok:
-        reasons.append("2026-08 中文讲稿按旧错位要点生成，做课时请以 curriculum_points 为准，讲稿仅供术语参考")
-    return {"review_needed": True, "reason": "；".join(reasons), "point_ok": point_ok, "lecture_ok": lecture_ok}
+    if s3 >= 0.12:
+        # 要点与节点名一致，但讲稿两侧都对不上 → 2026-08 讲稿按旧错位要点生成
+        return {"review_needed": True, "reason": "中文讲稿按旧错位要点生成，做课时请以 curriculum_points 为准，讲稿仅供术语参考",
+                "lecture_mismatch": True,
+                "signals": {"lecture_vs_points": round(s1, 3), "lecture_vs_name": round(s2, 3),
+                            "points_vs_name": round(s3, 3)}}
+    return {
+        "review_needed": True,
+        "reason": "课标要点、中文讲稿与节点名三者术语均不匹配，制作课件前需人工核对",
+        "signals": {"lecture_vs_points": round(s1, 3), "lecture_vs_name": round(s2, 3),
+                    "points_vs_name": round(s3, 3)},
+    }
 
 
 def derive_bloom(name: str, points: list[str], grade: int, subject: str) -> dict:
@@ -196,14 +213,32 @@ def concept_label(c: str) -> str:
     m2 = re.match(r"^(.{2,32}?)(?:指|是|表示|描述|意味着|为)", str(c or ""))
     if m2:
         return clean(m2.group(1), 32)
-    return clean(c, 26)
+    return clean(c, 40)
+
+
+def point_label(p: str) -> str:
+    """从带编号的英文 syllabus 要点里抽出主题短语做学习目标宾语。"""
+    s = str(p or "").strip()
+    s = re.sub(r"^[A-Z]{0,3}\d+(?:[.\-]\d+)*[—\-\s:]+", "", s)
+    s = s.split("\n")[0]
+    s = re.split(r"(?<=[a-z])\.\s|;", s)[0]
+    # 去掉 syllabus 引导语（"Students should understand ..." 不是概念名）
+    s = re.split(r"\b(Students should|Candidates should|Students will|Learning outcomes|"
+                 r"Topic Guidance|Content Guidance|Describe |State |Explain |Understand )", s)[0]
+    return clean(s, 48)
 
 
 def derive_objectives(name: str, concepts: list[str], bloom: dict,
                       diagnostic: list[dict], real_world: list[str]) -> list[str]:
     """从真实核心概念、诊断题与真实情境生成可验收学习目标，杜绝模板套话。"""
     verb = BLOOM_VERBS[bloom["level"]]
-    labels = [concept_label(c) for c in concepts[:4] if concept_label(c)]
+    generic = ("course outlined", "science practices", "students should", "topic guidance",
+               "framework embraces", "content coverage")
+    labels = []
+    for c in concepts[:4]:
+        lab = concept_label(c)
+        if lab and not any(g in lab.lower() for g in generic):
+            labels.append(lab)
     objs = []
     if labels:
         objs.append(f"能{verb}「{labels[0]}」的成立条件，并用一个具体例子说明")
@@ -229,7 +264,19 @@ def derive_course_outline(name: str, mat: dict) -> list[dict]:
     rel = mat["related_cn_nodes"]
 
     anchor = rw[0] if rw else (we.get("stem") or f"围绕「{name}」提出一个可验证的真实问题")
-    concept = "；".join((cp[:2] or pts[:2] or [mat["definition_zh"]]))[:220]
+    # 已重新对齐的要点 / 做课主线要点为讲解依据，绝不让历史错位讲稿进入讲解节
+    if mat.get("authoring_points"):
+        concept_source = mat["authoring_points"]["points"][:2]
+    elif mat.get("points_alignment"):
+        concept_source = pts[:2] or [mat["definition_zh"]]
+    # 通用 syllabus 框架文字不适合做讲解主线，优先用讲稿提炼的具体概念要点
+    elif mat.get("supporting_points"):
+        concept_source = mat["supporting_points"]
+    elif pts and ("course outlined" in str(pts[0]).lower() or "science practices are central" in str(pts[0]).lower()):
+        concept_source = [mat["definition_zh"]] or cp[:2]
+    else:
+        concept_source = cp[:2] or pts[:2] or [mat["definition_zh"]]
+    concept = "；".join(concept_source[:2])[:220]
     interact = (tools[0] if tools else "小组探究任务单")
     interact_detail = (mis[0].get("cue") if mis else f"辨析「{name}」的典型边界条件")
     quiz = "；".join(q.get("stem", "") for q in qs[:2] if q.get("stem"))[:220] or f"完成一道关于「{name}」的诊断题并核对解析"
@@ -370,7 +417,14 @@ def main() -> int:
         worked = supp.get("deep_worked_example") or {}
 
         bloom = derive_bloom(name + " " + name_en, points, grade, subj)
-        objectives = derive_objectives(name, core, bloom, diagnostic, real_world)
+        aligned_info = tnode.get("points_alignment") or tnode.get("cross_file_alignment")
+        if aligned_info:
+            obj_concepts = [point_label(p) for p in points[:3] if point_label(p)]
+        elif points and ("course outlined" in str(points[0]).lower() or "science practices are central" in str(points[0]).lower()):
+            obj_concepts = [clean(definition_zh, 48)] + [concept_label(c) for c in core[:2]]
+        else:
+            obj_concepts = core
+        objectives = derive_objectives(name, obj_concepts, bloom, diagnostic, real_world)
 
         # ── 中文等价节点（复用中文高质量课件）──
         rel = eq_by_intl.get(nid, [])[:3]
@@ -414,15 +468,70 @@ def main() -> int:
                 "has_university_enrichment": bool(en),
             },
         }
-        mat["course_outline"] = derive_course_outline(name, mat)
+        if aligned_info:
+            mat["points_alignment"] = {"method": aligned_info.get("method"),
+                                       "score_after": aligned_info.get("score_after"),
+                                       "source_curricula": aligned_info.get("source_curricula"),
+                                       "source": "authoritative tree syllabus re-alignment 2027-01-01",
+                                       "note": "课标要点已重新对齐，制作课件请以 curriculum_points 为主线；2026-08 中文讲稿仅作术语与例题参考"}
+            stats["with_aligned_points"] += 1
+
+        # 通用课程框架文字（一条 syllabus 导言被多节点共享）信息量不足，
+        # 从中文讲稿提炼 2-3 条具体概念要点作为做课支撑，不改动权威要点本身。
+        if tup and tup[0].split("/")[0] in ("ap", "ib", "us", "cambridge") and not aligned_info:
+            generic = len(points) and len(str(points[0])) > 60 and (
+                "students should" in str(points[0]).lower()
+                or "course outlined" in str(points[0]).lower()
+                or "topic guidance" in str(points[0]).lower()
+                or "learning outcomes" in str(points[0]).lower()
+            )
+            if generic:
+                supporting = [clean(s, 160) for s in pick_sections(sections, ("核心概念", "关键性质", "方法", "原理"))[:3]]
+                if supporting:
+                    mat["supporting_points"] = supporting
+                    stats["with_supporting_points"] += 1
+
         consistency = content_consistency(name, name_en, md, points)
         if consistency["review_needed"]:
             mat["content_review"] = consistency
-        if tnode.get("points_alignment"):
-            pa = tnode["points_alignment"]
-            mat["points_alignment"] = {"method": pa.get("method"), "score_after": pa.get("score_after"),
-                                       "source": "authoritative tree syllabus re-alignment 2027-01-01"}
-            stats["with_aligned_points"] += 1
+
+        # 课程大纲依赖对齐/支撑要点，必须在这两者确定之后生成
+        # 仍标记 misassigned_points 的节点：官方条款本地缺失，另给一份「做课主线」，
+        # 优先复用中文等价课标节点的真实要点，绝不把错位条款当讲解依据。
+        if consistency["review_needed"] and consistency.get("misassigned_points"):
+            authoring = []
+            for relc in rel[:2]:
+                for cand in (D / "kp").rglob(f"{relc['cn_id']}.json"):
+                    if "_backups" in cand.parts:
+                        continue
+                    try:
+                        ckp = json.loads(cand.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    authoring = [clean(p, 160) for p in (ckp.get("curriculum_points") or [])[:3] if clean(p)]
+                    break
+                if authoring:
+                    break
+            if not authoring:
+                authoring = [f"围绕「{name}」梳理核心概念、成立条件与典型误用",
+                             f"结合一个真实情境说明「{name}」的应用方式与证据要求"]
+            mat["authoring_points"] = {
+                "points": authoring,
+                "source": "equivalent CN curriculum points" if rel else "topic-generated (not official syllabus)",
+                "note": "仅用于课件制作主线；权威 curriculum_points 中的错位条款仍待核对课标原文",
+            }
+            mat["curriculum_points"] = points[:4]  # 权威要点原样保留，便于溯源
+            stats["with_authoring_points"] += 1
+            # 清空按错位条款生成的 2026-08 讲稿派生内容，避免做课时误用 PED/细胞周期等错主题例题
+            mat["core_concepts"] = []
+            mat["worked_example"] = {}
+            mat["misconceptions"] = []
+            mat["diagnostic_questions"] = []
+            mat["real_world_scenarios"] = []
+            mat["content_review"]["note"] = "已清空按错位条款生成的历史讲稿派生内容；做课请以 authoring_points 为主线"
+            # 用自洽的做课主线重算学习目标，避免把错位条款写进目标
+            mat["learning_objectives"] = authoring[:2]
+        mat["course_outline"] = derive_course_outline(name, mat)
 
         if cur == "cn-unified":
             key = f"university/{subj}"

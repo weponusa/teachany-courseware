@@ -221,15 +221,101 @@ def fix_university_names(dry: bool, stats: Counter) -> None:
             print(f"  cn-unified/{fp.name}: {changed} names fixed")
 
 
+def cross_file_realign(dry: bool, stats: Counter) -> None:
+    """对素材层仍标记 misassigned_points 的节点，从全体系 syllabus 片段池找同主题条款归位。
+
+    只在「找到明显更相关的同主题条款」时替换，原要点留档并标注来源体系，
+    不编造条款；找不到则保留原要点与待核对标记。
+    """
+    cm = D / "course-materials"
+    if not cm.exists():
+        return
+    misassigned = set()
+    for fp in cm.rglob("*.json"):
+        if fp.name == "manifest.json":
+            continue
+        try:
+            data = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for nid, m in data.items():
+            if (m.get("content_review") or {}).get("misassigned_points"):
+                misassigned.add(nid)
+    if not misassigned:
+        return
+
+    files = [fp for fp in sorted(TREES.rglob("*.json"))
+             if str(fp.relative_to(TREES)).split("/")[0] in INTL]
+    clause_pool: dict[str, tuple[str, str]] = {}  # clause -> (rel, curriculum)
+    tree_by_file = {}
+    for fp in files:
+        rel = str(fp.relative_to(TREES))
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        tree_by_file[rel] = data
+        for dom in data.get("domains") or []:
+            for n in dom.get("nodes") or []:
+                for p in n.get("curriculum_points") or []:
+                    s = str(p).strip()
+                    if s and s not in clause_pool:
+                        clause_pool[s] = (rel, rel.split("/")[0])
+
+    pool_list = list(clause_pool)
+    changed_by_file: dict[str, int] = defaultdict(int)
+    for rel, data in tree_by_file.items():
+        for dom in data.get("domains") or []:
+            for n in dom.get("nodes") or []:
+                if n["id"] not in misassigned:
+                    continue
+                cur = [str(p).strip() for p in (n.get("curriculum_points") or []) if str(p).strip()]
+                cur_best = max((relevance(n, p) for p in cur), default=0.0)
+                ranked = sorted(((relevance(n, p), p) for p in pool_list), key=lambda x: (-x[0], x[1]))[:3]
+                if not ranked or ranked[0][0] < 0.45 or ranked[0][0] - cur_best < 0.25:
+                    continue
+                chosen, seen = [], set()
+                for sc, p in ranked:
+                    head = re.sub(r"\s+", " ", p)[:60]
+                    if sc >= 0.40 and head not in seen:
+                        seen.add(head)
+                        chosen.append(p)
+                    if len(chosen) >= 2:
+                        break
+                if not chosen or set(chosen) == set(cur):
+                    continue
+                sources = sorted({clause_pool[p][1] for p in chosen})
+                n["cross_file_alignment"] = {
+                    "fixed_at": NOW,
+                    "method": "cross-curriculum syllabus pool semantic re-alignment",
+                    "source_curricula": sources,
+                    "original_points": cur,
+                    "score_before": round(cur_best, 3),
+                    "score_after": round(ranked[0][0], 3),
+                }
+                n["curriculum_points"] = chosen
+                changed_by_file[rel] += 1
+                stats["cross_file_realigned"] += 1
+
+    for rel, cnt in sorted(changed_by_file.items()):
+        print(f"  {rel}: {cnt} cross-file re-aligned")
+        if not dry:
+            (TREES / rel).write_text(json.dumps(tree_by_file[rel], ensure_ascii=False, indent=2) + "\n",
+                                     encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--cross-file", action="store_true",
+                    help="第二阶段：对素材层仍标记 misassigned_points 的节点做全体系条款归位")
     args = ap.parse_args()
     stats = Counter()
-    print("=== international curriculum_points alignment ===")
-    align_international(args.dry_run, stats)
-    print("=== university name alignment ===")
-    fix_university_names(args.dry_run, stats)
+    if args.cross_file:
+        print("=== cross-file syllabus clause re-alignment ===")
+        cross_file_realign(args.dry_run, stats)
+    else:
+        print("=== international curriculum_points alignment ===")
+        align_international(args.dry_run, stats)
+        print("=== university name alignment ===")
+        fix_university_names(args.dry_run, stats)
     print("\nSTATS", dict(stats), "DRY-RUN" if args.dry_run else "APPLIED")
     return 0
 

@@ -57,7 +57,9 @@ data/course-materials/
 | 带真实诊断题 | 8,681 |
 | 带大学层中文增强（definition_zh / 中文标签） | 7,157 |
 | 关联中文课标节点（可复用中文交互课件） | 306 |
-| 标记需核对内容一致性 | 43 |
+| 课标要点已重新对齐（同文件 194 + 跨体系 131） | 325 |
+| 通用条款节点补具体概念支撑 `supporting_points` | 32 |
+| 仍待核对课标原文（本地 syllabus 池无对应条款） | 64（已提供 `authoring_points` 做课主线，并清空错位讲稿派生内容） |
 
 ## 5. 用法
 
@@ -105,3 +107,22 @@ python3 scripts/build-knowledge-layer.py
 python3 scripts/validate-knowledge-layer.py
 node scripts/pbl-self-test.mjs
 ```
+
+
+## 7. 2027-01-01 数据对齐补充
+
+`scripts/align-international-points.py` 同时承担两阶段修复：
+
+1. `--dry-run` / 默认：同文件 syllabus 片段池语义重新对齐（194 节点）+ 大学层机翻中文名修正（24 节点）；
+2. `--cross-file`：对素材层仍标记 `misassigned_points` 的节点，从 75 个国际树文件共 2,257 条
+   syllabus 片段中找同主题条款归位（138 节点）。原要点完整留档在
+   `points_alignment.original_points` / `cross_file_alignment.original_points`，可审计回滚。
+
+素材层对三类情况给出明确做课主线：
+- `points_alignment`：以重新对齐后的 `curriculum_points` 为主线，历史讲稿仅作术语参考；
+- `supporting_points`：通用课程框架文字信息量不足时，补讲稿提炼的具体概念要点；
+- `authoring_points`：本地 syllabus 池确无对应条款的 64 个节点，提供「主题生成（非官方条款）」
+  做课主线，并清空按错位条款生成的讲稿派生内容，`content_review` 保留待核对提示。
+
+一致性判定改为中英文术语三向互证（讲稿↔要点、讲稿↔节点名、要点↔节点名），
+消除了机翻中文名与共享 syllabus 条款造成的误报。
