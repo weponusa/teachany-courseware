@@ -116,6 +116,7 @@ def main() -> int:
     # ── 1. 从所有树收集 canonical 节点（字段级合并，消除重复树漂移） ──
     nodes: dict[str, dict] = {}
     status_by_id: dict[str, str] = {}   # 树里显式 status 优先；缺失一律 placeholder（不伪装成完备节点）
+    name_aligned_ids: set[str] = set()  # 2027-01 机翻中文名修正节点（需覆盖 node-index 历史 name_zh）
     graph_paths: dict[str, list[str]] = defaultdict(list)
     tree_paths: dict[str, list[str]] = defaultdict(list)
     tree_files = 0
@@ -176,6 +177,8 @@ def main() -> int:
                     status_by_id[nid] = st
                 elif nid not in status_by_id:
                     status_by_id[nid] = "placeholder"
+                if n.get("name_alignment"):
+                    name_aligned_ids.add(nid)
                 graph_paths[nid].append(rel_s)
                 tree_paths[nid].append(rel_s)
                 if nid not in nodes:
@@ -409,7 +412,8 @@ def main() -> int:
     for n in sorted(nodes.values(), key=lambda x: x["id"]):
         old = idx_old.get(n["id"], {})
         idx_nodes[n["id"]] = {
-            "node_id": n["id"], "name_zh": old.get("name_zh") or n["name"],
+            "node_id": n["id"],
+            "name_zh": n["name"] if n["id"] in name_aligned_ids else (old.get("name_zh") or n["name"]),
             "name_en": old.get("name_en") or n["name_en"],
             "domain": old.get("domain") or n["domain"],
             "curriculum": old.get("curriculum") or n["curriculum"],

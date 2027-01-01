@@ -130,17 +130,43 @@ def cjk_bigrams(s: str) -> set[str]:
     return {t[i:i + 2] for i in range(len(t) - 1)} if len(t) >= 2 else set()
 
 
-def content_consistency(name: str, md: str, points: list[str]) -> dict:
-    """源数据（2026-08 LLM 富集）偶有节点名与讲稿主题错位，做课时需先核对。"""
-    head = clean(" ".join(str(md or "").splitlines()[:4]), 300)
-    nb = cjk_bigrams(name)
-    hb = cjk_bigrams(head) | cjk_bigrams(" ".join(points[:1]))
-    if not nb or not hb:
+def en_tokens(s: str) -> set[str]:
+    stop = {"the", "and", "for", "with", "from", "students", "should", "understand", "describe", "definition"}
+    return {w for w in re.findall(r"[a-z]{3,}", str(s or "").lower()) if w not in stop}
+
+
+def overlap_ratio(a: set[str], b: set[str]) -> float:
+    return len(a & b) / min(len(a), len(b)) if a and b else 0.0
+
+
+def content_consistency(name: str, name_en: str, md: str, points: list[str]) -> dict:
+    """分别核对「课标要点是否贴合节点名」与「2026-08 讲稿是否贴合课标要点」。
+
+    中英文分开判定：国际课标要点多为英文，须与 name_en 比对；大学要点为中文，与中文名比对。
+    """
+    ptxt = " ".join(points[:2])
+    nb, nbe = cjk_bigrams(name), en_tokens(name_en) | en_tokens(name)
+    pb_zh, pb_en = cjk_bigrams(ptxt), en_tokens(ptxt)
+    point_ok = max(overlap_ratio(nb, pb_zh), overlap_ratio(nbe, pb_en)) >= 0.12
+    head = clean(" ".join(str(md or "").splitlines()[:8]), 400)
+    hb = cjk_bigrams(head)
+    # 讲稿是中文：与中文要点或中文节点名比对；无讲稿时不判 lecture
+    lecture_ok = (not md) or max(overlap_ratio(hb, pb_zh), overlap_ratio(hb, nb)) >= 0.10
+    # 只有「讲稿确实按错位要点生成」或「带明确 syllabus 编号的条款与节点主题不符」
+    # 才需要人工核对；通用课程框架文字/纯语言差异不算内容错位。
+    # 只有英文 syllabus 条款才用「编号与节点主题不符」判错位；中文增强要点（含 G1/F1 等术语）
+    # 与英文节点名无法直接做 2-gram 比对，不应误报。
+    zh_ratio = len(re.findall(r"[\u4e00-\u9fa5]", ptxt)) / max(1, len(ptxt))
+    specific_standard = zh_ratio < 0.15 and bool(
+        re.search(r"\b\d+\.\d+|\b[A-Z]{1,3}\d|HSA-|HSG-|C\d\.\d|A\d\.\d", ptxt))
+    if lecture_ok and (point_ok or not specific_standard):
         return {"review_needed": False, "reason": ""}
-    overlap = len(nb & hb) / min(len(nb), len(hb))
-    if overlap < 0.12:
-        return {"review_needed": True, "reason": f"节点名「{name}」与既有中文讲稿主题重合度偏低，制作课件前建议核对课标要点"}
-    return {"review_needed": False, "reason": ""}
+    reasons = []
+    if not point_ok:
+        reasons.append("课标要点与节点名语义重合度偏低，做课前请核对 syllabus 条款")
+    if not lecture_ok:
+        reasons.append("2026-08 中文讲稿按旧错位要点生成，做课时请以 curriculum_points 为准，讲稿仅供术语参考")
+    return {"review_needed": True, "reason": "；".join(reasons), "point_ok": point_ok, "lecture_ok": lecture_ok}
 
 
 def derive_bloom(name: str, points: list[str], grade: int, subject: str) -> dict:
@@ -304,7 +330,11 @@ def main() -> int:
             definition_zh = clean(tnode.get("definition") or name, 240)
 
         # ── 课标要点 ──
-        points = [clean(p, 240) for p in (en.get("curriculum_points") or kp.get("curriculum_points") or tnode.get("curriculum_points") or []) if clean(p)]
+        # 国际课标树 2027-01 已做 syllabus 片段重新对齐，以对齐后的树要点为最高优先；
+        # 大学层用中文增强要点。KP 里的旧要点可能是错位富集时的残留，仅兜底。
+        raw_points = (tnode.get("curriculum_points") or en.get("curriculum_points") or
+                      kp.get("curriculum_points") or [])
+        points = [clean(p, 240) for p in raw_points if clean(p)]
         if not points:
             points = [clean(definition_zh, 200)]
 
@@ -385,9 +415,14 @@ def main() -> int:
             },
         }
         mat["course_outline"] = derive_course_outline(name, mat)
-        consistency = content_consistency(name, md, points)
+        consistency = content_consistency(name, name_en, md, points)
         if consistency["review_needed"]:
             mat["content_review"] = consistency
+        if tnode.get("points_alignment"):
+            pa = tnode["points_alignment"]
+            mat["points_alignment"] = {"method": pa.get("method"), "score_after": pa.get("score_after"),
+                                       "source": "authoritative tree syllabus re-alignment 2027-01-01"}
+            stats["with_aligned_points"] += 1
 
         if cur == "cn-unified":
             key = f"university/{subj}"
