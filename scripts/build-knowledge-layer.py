@@ -244,12 +244,27 @@ def main() -> int:
                     edge_set.add((src, item["target"], "bridge", "hard"))
             elif "source" in item and "target" in item:
                 edge_set.add((item["source"], item["target"], "bridge", "hard"))
+    # P2.3 中国 K12 跨学科 PBL 桥接边（无向关联，不污染先修 DAG）
+    cs_payload = j(D / "cross-subject-bridges.json", {}) or {}
+    for item in cs_payload.get("bridges") or []:
+        src, dst = item.get("source"), item.get("target")
+        if src and dst and src != dst:
+            edge_set.add((src, dst, "related", "soft"))
+            edge_set.add((dst, src, "related", "soft"))
+    # P2.4 中外课标等价映射（双向 equivalent，不污染先修 DAG）
+    eq_payload = j(D / "curriculum-equivalences.json", {}) or {}
+    for item in eq_payload.get("equivalences") or []:
+        cid, iid = item.get("cn_id"), item.get("intl_id")
+        if cid and iid and cid != iid:
+            st = "hard" if item.get("relation") == "equivalent" else "soft"
+            edge_set.add((cid, iid, "equivalent", st))
+            edge_set.add((iid, cid, "equivalent", st))
 
     ids = set(nodes)
     edges = sorted((s, t, ty, st) for s, t, ty, st in edge_set
                    if s in ids and t in ids and s != t)
-    # 去重（同 source/target 保留优先级：prerequisite > bridge > extends > related）
-    prio = {"prerequisite": 0, "bridge": 1, "extends": 2, "related": 3}
+    # 去重（同 source/target 保留优先级：prerequisite > bridge > equivalent > extends > related）
+    prio = {"prerequisite": 0, "bridge": 1, "equivalent": 2, "extends": 3, "related": 4}
     dedup: dict[tuple[str, str], tuple[str, str]] = {}
     for s, t, ty, st in edges:
         k = (s, t)
@@ -267,7 +282,7 @@ def main() -> int:
             next_by[e["source"]].append(e["target"])
         elif e["type"] == "extends":
             next_by[e["source"]].append(e["target"])
-        elif e["type"] == "related":
+        elif e["type"] in ("related", "equivalent"):
             related_by[e["source"]].append(e["target"])
     for nid in nodes:
         nodes[nid]["prerequisites"] = sorted(set(prereq_by.get(nid, [])))
@@ -328,6 +343,12 @@ def main() -> int:
         if (km_subj_by.get(e["source"]) == "science" and km_subj_by.get(e["target"]) != "science")
         or (km_subj_by.get(e["target"]) == "science" and km_subj_by.get(e["source"]) != "science")
     )
+    cross_subj_cnt = sum(
+        1 for e in edges_final
+        if e["type"] == "related"
+        and km_subj_by.get(e["source"]) != km_subj_by.get(e["target"])
+    ) // 2
+    equiv_pair_cnt = sum(1 for e in edges_final if e["type"] == "equivalent") // 2
     outputs[D / "knowledge-map-data.json"] = {
         "nodes": km_nodes,
         "edges": [{"source": e["source"], "target": e["target"]} for e in edges_final],
@@ -337,6 +358,7 @@ def main() -> int:
             "internationalNodes": sum(1 for n in km_nodes if n["curriculum"] in INTL_CURRICULA),
             "stageBridgeEdges": sum(1 for e in edges_final if e["type"] == "bridge"),
             "universityBridgeEdges": uni_bridge_cnt, "sciElementaryNodes": sci_elem_cnt, "sciCrossEdges": sci_cross_cnt,
+            "crossSubjectEdges": cross_subj_cnt, "equivalentEdges": equiv_pair_cnt,
             "subjects": sorted(by_subject.keys()), "bySubject": dict(by_subject.most_common()),
             "byGrade": dict(sorted(by_grade.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99)),
             "edgeTypes": dict(Counter(e["type"] for e in edges_final)),

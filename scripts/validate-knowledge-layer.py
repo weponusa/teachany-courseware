@@ -158,6 +158,26 @@ def main():
     if missing_kp:
         errs.append(f"cn/ 缺失 data/kp 文件 {len(missing_kp)} 个 (样例: {missing_kp[:5]})")
 
+    # Check F: Bridge & equivalence files zero dangling IDs
+    bridge_bad = []
+    for bf in ("stage-bridges.json", "university-bridges.json", "cross-subject-bridges.json"):
+        if (D / bf).exists():
+            bp = j(bf)
+            for item in bp.get("bridges") or []:
+                if "target" in item and item["target"] not in cids:
+                    bridge_bad.append((bf, "target", item["target"]))
+                for s in (item.get("sources") or ([item["source"]] if "source" in item else [])):
+                    if s not in cids:
+                        bridge_bad.append((bf, "source", s))
+    if (D / "curriculum-equivalences.json").exists():
+        ep = j("curriculum-equivalences.json")
+        for item in ep.get("equivalences") or []:
+            for k in ("cn_id", "intl_id"):
+                if item.get(k) not in cids:
+                    bridge_bad.append(("curriculum-equivalences.json", k, item.get(k)))
+    if bridge_bad:
+        errs.append(f"桥接/等价映射文件存在悬空 ID {len(bridge_bad)} 处 (样例: {bridge_bad[:3]})")
+
     # 统计对比
     stats = {
         "canonical_edges": len(canon["edges"]), "km_edges": len(km["edges"]),
@@ -169,6 +189,9 @@ def main():
         "domain_label_coverage": sum(1 for n in km["nodes"] if n["domain"] in labels.get("labels", {})) ,
         "km_nodes": len(km["nodes"]),
         "university_bridge_edges": km.get("stats", {}).get("universityBridgeEdges", 0),
+        "sci_cross_edges": km.get("stats", {}).get("sciCrossEdges", 0),
+        "cross_subject_edges": km.get("stats", {}).get("crossSubjectEdges", 0),
+        "equivalent_edges": km.get("stats", {}).get("equivalentEdges", 0),
         "raw_tree_broken_refs": len(raw_broken),
         "dag_cycle_nodes": cyc_cnt,
         "cn_reverse_grade_edges": len(rev_grade),
