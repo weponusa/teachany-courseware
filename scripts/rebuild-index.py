@@ -369,8 +369,12 @@ def main():
         pass
 
     legacy_preserved = []  # [(course_id, old_entry)]
+    external_preserved = []  # [(course_id, old_entry)] 外链用户挂载课件，必须保留
     for cid, old_entry in old_registry.items():
         if cid in courses:
+            continue
+        if old_entry.get('hosting') == 'external-link' or old_entry.get('source_url'):
+            external_preserved.append((cid, old_entry))
             continue
         old_path = old_entry.get('path', '')
         if old_path and Path(old_path, 'index.html').exists():
@@ -382,9 +386,9 @@ def main():
             except Exception:
                 pass
             legacy_preserved.append((cid, old_entry))
-    legacy_ids = {cid for cid, _ in legacy_preserved}
+    legacy_ids = {cid for cid, _ in legacy_preserved} | {cid for cid, _ in external_preserved}
     if legacy_ids:
-        print(f'   🧰 遗留兼容：{len(legacy_ids)} 个旧课件无 manifest.json 但 index.html 存在，视为存在')
+        print(f'   🧰 遗留/外链兼容：遗留 {len(legacy_preserved)} 个 + 用户外链 {len(external_preserved)} 个，均保留挂载')
 
     all_official_node_ids = collect_official_node_ids()
 
@@ -429,6 +433,14 @@ def main():
     if legacy_mounted:
         print(f'   🔗 legacy 课件已通过 old_registry 信息反向挂载: {legacy_mounted}')
 
+    # 用户外链课件（hosting=external-link）保留挂载，不参与同作者版本覆盖
+    external_ids = {cid for cid, _ in external_preserved}
+    for cid, old_entry in external_preserved:
+        sub = old_entry.get('subject', '')
+        nid = (old_entry.get('node_id') or '').strip()
+        if sub and nid and cid not in node_courses[(sub, nid)]:
+            node_courses[(sub, nid)].append(cid)
+
     # ⭐ v7.0 多版本课件覆盖逻辑：
     # 同一知识点（node_id）+ 同一作者（author）→ 仅保留版本号最高的那个（覆盖旧版本）
     # 同一知识点 + 不同作者 → 全部保留（并列展示）
@@ -452,7 +464,11 @@ def main():
             continue
         # 按 author 分组
         author_groups = defaultdict(list)  # author -> [(course_id, version_tuple, version_str)]
+        external_keep = []
         for cid in cid_list:
+            if cid in external_ids:
+                external_keep.append(cid)
+                continue
             # 从 courses（有 manifest）或 old_registry（legacy）中取元信息
             if cid in courses:
                 manifest = courses[cid][0]
@@ -484,7 +500,7 @@ def main():
                           f'覆盖 {loser[0]}(v{loser[2]})')
 
         # 更新 node_courses 为去重后的列表
-        node_courses[key] = keep_ids
+        node_courses[key] = keep_ids + external_keep
 
     if overridden_courses:
         print(f'   📌 多版本覆盖：{len(overridden_courses)} 个旧版本课件不再挂载到知识树')
@@ -964,7 +980,7 @@ def main():
 
     # v6.1: 把遗留课件（无 manifest 但 index.html 存在）追加进 registry
     legacy_count = 0
-    for cid, old_entry in legacy_preserved:
+    for cid, old_entry in legacy_preserved + external_preserved:
         registry_courses.append(old_entry)
         legacy_count += 1
         st = old_entry.get('status', 'community')

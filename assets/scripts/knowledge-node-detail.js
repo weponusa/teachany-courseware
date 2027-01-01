@@ -55,8 +55,28 @@
     return `${g}年级`;
   }
 
-  function buildCoursewareSection(nodeId) {
+  function buildCoursewareSection(node, meta) {
     const hub = global.TeachAnyHub;
+    const nodeId = node && node.id ? node.id : '';
+    if (!nodeId) return '';
+    const rawGraphPath = (meta && meta.graph_path) || node.graph_path || '';
+    const treePath = rawGraphPath
+      ? (String(rawGraphPath).startsWith('data/trees/') ? String(rawGraphPath) : `data/trees/${rawGraphPath}`)
+      : '';
+    const title = displayName(node);
+
+    if (hub && typeof hub.renderNodeCoursewareHtml === 'function') {
+      const inner = hub.renderNodeCoursewareHtml(nodeId, {
+        nodeName: title,
+        subject: node.subject || (meta && meta.subject) || '',
+        grade: node.grade != null ? node.grade : ((meta && meta.grade) || 0),
+        treePath,
+        showMountButton: true,
+        showEmptyHint: true,
+      });
+      return `<div class="knd-section">${inner}</div>`;
+    }
+
     if (!hub || typeof hub.getAllCoursesForNode !== 'function') return '';
     const courses = hub.getAllCoursesForNode(nodeId) || [];
     if (!courses.length) return '';
@@ -69,16 +89,16 @@
     };
 
     const items = courses.map((c, idx) => {
-      const url = c.url || (c.path ? `./${c.path}/index.html` : '');
+      const url = c.source_url || c.url || (c.path ? `./${c.path}/index.html` : '');
       if (!url) return '';
-      const icon = sourceIcon[c.source] || '📚';
-      const likes = c.likes > 0 ? ` <span style="color:#f87171;">❤️${c.likes}</span>` : '';
+      const icon = c.is_external ? '🔗' : (sourceIcon[c.source] || '📚');
+      const likes = c.likes > 0 ? ` <span style="color:#f472b6;">💗${c.likes}</span>` : '';
       const crown = idx === 0 && courses.length > 1 ? ' <span style="color:#f59e0b;">👑</span>' : '';
       return `<a class="knd-course-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">${icon} ${escapeHtml(c.name || c.id)}${likes}${crown}</a>`;
     }).filter(Boolean).join('');
 
     return items
-      ? `<div class="knd-section"><h4>📖 已有课件${courses.length > 1 ? '（按 ❤️ 排序）' : ''}</h4><div class="knd-course-list">${items}</div></div>`
+      ? `<div class="knd-section"><h4>📖 已有课件${courses.length > 1 ? '（按 💗 排序）' : ''}</h4><div class="knd-course-list">${items}</div></div>`
       : '';
   }
 
@@ -163,7 +183,7 @@
       html += `<div class="knd-section"><h4>🔗 关联节点</h4><div class="knd-link-tags">${renderLinkTags(related.slice(0, 8), opts.getNodeById)}</div></div>`;
     }
 
-    html += buildCoursewareSection(node.id);
+    html += buildCoursewareSection(node, meta);
     html += `<button type="button" class="generate-cw-btn knd-make-btn">✨ 制作新课件</button>`;
 
     container.innerHTML = html;

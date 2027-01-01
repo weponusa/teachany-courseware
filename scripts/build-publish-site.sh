@@ -98,6 +98,11 @@ fi
 # 2. 站点公共资源
 rsync -a --exclude='maps/physical/coastline/' --exclude='maps/physical/rivers/' --exclude='maps/physical/lakes/' "$ROOT/assets/" "$OUT/assets/"
 
+# 3a. 重建内置知识精讲课件分片（9012 个占位/无课件节点的懒加载素材层）
+#     data/lessons/ 已在 .gitignore 中；CI 与本地构建都由这一步生成后再 rsync，
+#     保证发布内容始终与 data/course-materials/**、data/kp/** 两个本地权威源一致。
+python3 "$ROOT/scripts/build-node-lessons.py"
+
 # 3. 数据（排除 venv、断链、构建期资料；kp 卫星文件仅用于离线管线，站点读 trees/*.json）
 rsync -a \
   --exclude='.venv/' \
@@ -137,8 +142,8 @@ fi
 touch "$OUT/.nojekyll"
 for f in \
   404.html index.html courseware-registry.json registry.json registry-v2.json \
-  commercial-license.html pbl.html tree.html knowledge-map.html path.html \
-  my.html license.html imported-course.html reading.html submissions.html
+   commercial-license.html pbl.html tree.html knowledge-map.html path.html node-lesson.html \
+   my.html license.html imported-course.html reading.html submissions.html
 do
   if [ -f "$ROOT/$f" ]; then
     if [[ "$f" == *.html ]] && grep -q "location.replace('../../" "$ROOT/$f" 2>/dev/null; then

@@ -2,7 +2,7 @@
 # 校验站点根 HTML 不是 pbl-map/engine 跳转桩（发布前可单独运行）
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PAGES=(tree.html knowledge-map.html path.html my.html pbl.html index.html commercial-license.html)
+PAGES=(tree.html knowledge-map.html path.html my.html pbl.html index.html commercial-license.html node-lesson.html submissions.html)
 fail=0
 for f in "${PAGES[@]}"; do
   p="$ROOT/$f"

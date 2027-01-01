@@ -547,7 +547,7 @@ if (!window.d3) {
 }
 </script>
 <script src="./scripts/courseware-importer.js"></script>
-<script src="./scripts/courseware-hub.js?v=20261018-cachefix"></script>
+<script src="./scripts/courseware-hub.js?v=20270101-mount-like"></script>
 <script src="./assets/scripts/history-tracker.js" defer></script>
 <script src="./scripts/teachany-make-course.js"></script>
 <script>
@@ -1597,7 +1597,7 @@ function showTooltip(event, d) {
 
     // 总 likes 数
     const totalLikes = hubCourses.reduce((sum, c) => sum + (c.likes || 0), 0);
-    if (totalLikes > 0) statParts.push(`❤️ ${totalLikes}`);
+    if (totalLikes > 0) statParts.push(`💗 ${totalLikes}`);
 
     // 总课件数
     if (hubCount > 1) statParts.push(`共 ${hubCount} 个课件`);
@@ -1643,66 +1643,39 @@ function showTooltip(event, d) {
   // ── 课标内容模块（curriculum_points + excerpts） ──
   html += renderCurriculumSection(d);
 
-  // ── 课件列表（本地托管；用户知识库在下面单独一区） ──
-  if (localCount > 0) {
-    html += `<div style="margin-top:8px;font-size:12px;color:var(--dim);">课件列表${localCount > 1 ? '（按 ❤️ 排序）' : ''}：</div>`;
-    html += `<div style="max-height:160px;overflow-y:auto;margin-top:4px;">`;
-    localCourses.forEach((c, idx) => {
-      const sourceIcon = { official: '📋', community_registry: '🔖', community_shared: '🌐', user: '📂' }[c.source] || '📚';
-      const likeBadge = c.likes > 0 ? ` <span style="color:#f87171;">❤️${c.likes}</span>` : ' <span style="color:var(--dimmer);">❤️0</span>';
-      const isBest = idx === 0 && localCount > 1 ? ' <span style="color:var(--accent);">👑</span>' : '';
-      const courseUrl = c.url || (c.path ? `./${c.path}/index.html` : '');
-      if (courseUrl) {
-        html += `<a ${courseLinkAttrs(courseUrl)}
-          style="display:flex;align-items:center;gap:6px;padding:6px 10px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.08);transition:all 0.2s;pointer-events:auto;border:1px solid transparent;"
-          onmouseover="this.style.background='rgba(59,130,246,0.15)';this.style.borderColor='rgba(59,130,246,0.3)'"
-          onmouseout="this.style.background='rgba(148,163,184,0.08)';this.style.borderColor='transparent'"
-        ><span>${sourceIcon}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.name}</span>${likeBadge}${isBest}</a>`;
-      }
+  const currentTreePath = (window.currentTreeMeta && window.currentTreeMeta.path)
+    ? ('data/trees/' + String(window.currentTreeMeta.path).replace(/^data\/trees\//, ''))
+    : '';
+  const nodeSubject = (currentTree && currentTree.subject) || d.subject || '';
+
+  // ── 统一课件列表 + 💗 评分（本地课件 + 用户自制外链课件分区展示，均支持点 💗 评分） ──
+  if (window.TeachAnyHub && typeof TeachAnyHub.renderNodeCoursewareHtml === 'function') {
+    html += TeachAnyHub.renderNodeCoursewareHtml(d.id, {
+      nodeName: d.name,
+      subject: nodeSubject,
+      grade: d.grade || 0,
+      treePath: currentTreePath,
+      showMountButton: false,
+      showEmptyHint: true,
+      courseLinkAttrsFn: courseLinkAttrs,
+      externalLinkAttrsFn: externalLinkAttrs,
     });
-    html += `</div>`;
   } else if (hubCount === 0 && treeOfficialCourses.length) {
-    // Fallback：仅展示 registry 能解析的官方课件
+    // Fallback：Hub 未加载时仅展示 registry 能解析的官方课件
     html += `<div style="margin-top:8px;font-size:12px;color:var(--dim);">课件列表：</div>`;
     html += `<div style="max-height:160px;overflow-y:auto;margin-top:4px;">`;
     treeOfficialCourses.forEach(c => {
       const courseUrl = c.url || (c.path ? `./${c.path}/index.html` : '');
       if (!courseUrl) return;
-      const likesCount = window.TeachAnyRegistry ? TeachAnyRegistry.getRegistryLikeCount(c.id) : (c.likes || 0);
-      const likeBadge = likesCount > 0 ? ` <span style="color:#f87171;">❤️${likesCount}</span>` : ' <span style="color:var(--dimmer);">❤️0</span>';
-      html += `<a ${courseLinkAttrs(courseUrl)}
-        style="display:flex;align-items:center;gap:6px;padding:6px 10px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.08);transition:all 0.2s;pointer-events:auto;border:1px solid transparent;"
-        onmouseover="this.style.background='rgba(59,130,246,0.15)';this.style.borderColor='rgba(59,130,246,0.3)'"
-        onmouseout="this.style.background='rgba(148,163,184,0.08)';this.style.borderColor='transparent'"
-      ><span>📋</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.name || c.id}</span>${likeBadge}</a>`;
+      html += `<a ${courseLinkAttrs(courseUrl)} style="display:flex;align-items:center;gap:6px;padding:6px 10px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.08);pointer-events:auto;"><span>📋</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.name || c.id)}</span></a>`;
     });
     html += `</div>`;
   }
 
-  // ── 用户知识库（用户托管在自己的资料库里，只有外链；独立于上面的本地课件列表）──
-  if (libraryCount > 0) {
-    html += `<div style="margin-top:10px;border-top:1px dashed rgba(148,163,184,0.25);"></div>`;
-    html += `<div style="margin-top:8px;font-size:12px;color:var(--dim);">🔗 用户知识库（用户自己托管）：</div>`;
-    html += `<div style="max-height:120px;overflow-y:auto;margin-top:4px;">`;
-    libraryCourses.forEach(c => {
-      const courseUrl = c.source_url || c.url || '';
-      if (!courseUrl) return;
-      const likeBadge = c.likes > 0
-        ? ` <span style="color:#f87171;">❤️${c.likes}</span>`
-        : ' <span style="color:var(--dimmer);">❤️0</span>';
-      html += `<a ${externalLinkAttrs(courseUrl)}
-        style="display:flex;align-items:center;gap:6px;padding:6px 10px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.06);border:1px dashed rgba(148,163,184,0.3);transition:all 0.2s;pointer-events:auto;"
-        onmouseover="this.style.background='rgba(16,185,129,0.14)';this.style.borderColor='rgba(16,185,129,0.45)'"
-        onmouseout="this.style.background='rgba(148,163,184,0.06)';this.style.borderColor='rgba(148,163,184,0.3)'"
-      ><span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.name || c.id)}</span>${likeBadge}<span style="font-size:11px;color:var(--dimmer);">↗</span></a>`;
-    });
-    html += `</div>`;
-  }
-
-  // 底部动作：没课件的去「制作」，已经有课件的去「投稿」（投稿走外链，自带 node_id）
+  // 底部动作：制作课件 + 页内上传链接挂载自制课件（直挂当前节点）
   html += `<div class="tree-tooltip-actions">`;
   html += `<button type="button" class="tree-make-course-btn" data-tree-make-course="${escapeHtml(d.id)}">✨ 制作课件</button>`;
-  html += `<a class="tree-submit-link-btn" ${submitLinkAttrs(d.id, d.name)}>🔗 投稿课件</a>`;
+  html += `<button type="button" class="tree-submit-link-btn" data-ta-mount-node="${escapeHtml(d.id)}" data-ta-mount-name="${escapeHtml(d.name)}" data-ta-mount-subject="${escapeHtml(nodeSubject)}" data-ta-mount-grade="${escapeHtml(d.grade || '')}" data-ta-mount-tree-path="${escapeHtml(currentTreePath)}" title="贴入你自制课件的公开链接，立即挂载到此知识节点并接受 💗 评分">🔗 上传链接挂载</button>`;
   html += `</div>`;
 
   tooltip.innerHTML = html;
@@ -1899,6 +1872,19 @@ window.teachanyOnCourseImported = function(nodeId) {
   const activeIdx = Array.from(document.querySelectorAll('#subjectTabs .subject-tab')).findIndex(t => t.classList.contains('active'));
   if (activeIdx >= 0) loadTree(activeIdx);
 };
+
+// 💗 评分或挂载新外链后实时刷新当前打开的节点提示卡与节点覆盖状态
+window.addEventListener('teachany:course-mounted', (ev) => {
+  if (currentTree) renderTree(currentTree);
+  if (activeNodeData && tooltip.classList.contains('visible')) {
+    showTooltip({ clientX: 0, clientY: 0 }, activeNodeData);
+  }
+});
+window.addEventListener('teachany:likes-updated', () => {
+  if (activeNodeData && tooltip.classList.contains('visible')) {
+    showTooltip({ clientX: 0, clientY: 0 }, activeNodeData);
+  }
+});
 </script>
 
 <footer class="site-beian" style="margin-top:2rem;padding:1rem 0;text-align:center;font-size:12px;color:#888;line-height:1.8">

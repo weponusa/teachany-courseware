@@ -37,7 +37,7 @@ const REGISTRY_URL = SITE_BASE_URL + '/registry.json';
 const COMMUNITY_INDEX_URL = SITE_BASE_URL + '/community/index.json';
 const COURSEWARE_BASE_URL = SITE_BASE_URL; // 课件实体跟随当前站点域名，兼容 Cloudflare Pages / GitHub Pages
 const SELF_BASE_URL = SITE_BASE_URL;       // hero fallback 跟随当前站点域名
-const CACHE_KEY = 'teachany_registry_v3_21'; // v3.21: user-created filter + approved_at sort
+const CACHE_KEY = 'teachany_registry_v3_22'; // v3.22: external-link 💗 rating + all 43 mounted
 
 /** 批量/官方作者 — 非用户共创 */
 const BATCH_AUTHORS = new Set(['teachany', 'weponusa', 'learning-path', '']);
@@ -298,10 +298,10 @@ function paintLikeButton(button, courseId) {
   const liked = hasUserLiked(courseId);
   button.classList.toggle('liked', liked);
   const icon = button.querySelector('.like-icon');
-  if (icon) icon.textContent = liked ? '❤️' : '🤍';
+  if (icon) icon.textContent = liked ? '💗' : '🤍';
   const count = button.querySelector('.like-count');
   if (count) count.textContent = String(getLikeCount(courseId));
-  button.title = liked ? '已点赞' : '点赞';
+  button.title = liked ? '已点 💗 评分' : '点 💗 为此课件评分';
 }
 
 /**
@@ -387,14 +387,16 @@ window._toggleLike = async function(button) {
   saveCountCache();
   paintLikeButton(button, courseId);
 
-  const res = await postLike(courseId);
-  if (res && typeof res.likes === 'number') {
-    setLikeCountValue(courseId, res.likes);
-  } else {
-    // 后端没落库：回退，避免显示一个不存在的数字
-    userLikes[courseId] = false;
-    saveUserLikes(userLikes);
-    setLikeCountValue(courseId, Math.max(getLikeCount(courseId) - 1, 0));
+  if (!IS_LOCAL_DEV) {
+    const res = await postLike(courseId);
+    if (res && typeof res.likes === 'number') {
+      setLikeCountValue(courseId, res.likes);
+    } else {
+      // 后端没落库：回退，避免显示一个不存在的数字
+      userLikes[courseId] = false;
+      saveUserLikes(userLikes);
+      setLikeCountValue(courseId, Math.max(getLikeCount(courseId) - 1, 0));
+    }
   }
   paintLikeButton(button, courseId);
   delete button.dataset.liking;
@@ -552,8 +554,8 @@ function renderCourseCard(course) {
   const likeCount = getLikeCount(course.id);
   const userLiked = hasUserLiked(course.id);
   const likedClass = userLiked ? 'liked' : '';
-  const likeIcon = userLiked ? '❤️' : '🤍';
-  const likeHtml = `<button class="ta-like-btn ${likedClass}" data-like="${escapeHtml(course.id)}" onclick="event.preventDefault();event.stopPropagation();window._toggleLike(this)" title="${userLiked ? '取消点赞' : '点赞'}">
+  const likeIcon = userLiked ? '💗' : '🤍';
+  const likeHtml = `<button class="ta-like-btn ${likedClass}" data-like="${escapeHtml(course.id)}" onclick="event.preventDefault();event.stopPropagation();window._toggleLike(this)" title="${userLiked ? '已点 💗 评分' : '点 💗 为此课件评分'}">
     <span class="like-icon">${likeIcon}</span>
     <span class="like-count">${likeCount}</span>
   </button>`;
@@ -640,7 +642,18 @@ function renderExternalCard(course) {
   const tags = [`<span class="tag tag-blue">${escapeHtml(subjectCN)}</span>`];
   if (course.grade) tags.push(`<span class="tag tag-purple">${parseInt(course.grade)}年级</span>`);
   tags.push('<span class="tag tag-cyan" title="托管在作者自己的知识库/服务器">🔗 外链课件</span>');
+  if (course.node_id) {
+    tags.push(`<span class="tag tag-green" title="已挂载知识节点：${escapeHtml(course.node_id)}">📌 ${escapeHtml(course.node_id)}</span>`);
+  }
   const meta = course.author ? `<span>👤 ${escapeHtml(course.author)}</span>` : '';
+  const likeCount = getLikeCount(course.id);
+  const userLiked = hasUserLiked(course.id);
+  const likedClass = userLiked ? 'liked' : '';
+  const likeIcon = userLiked ? '💗' : '🤍';
+  const likeHtml = `<button class="ta-like-btn ${likedClass}" data-like="${escapeHtml(course.id)}" onclick="event.preventDefault();event.stopPropagation();window._toggleLike(this)" title="${userLiked ? '已点 💗 评分' : '点 💗 为此课件评分'}">
+    <span class="like-icon">${likeIcon}</span>
+    <span class="like-count">${likeCount}</span>
+  </button>`;
   return `<a ${externalLinkAttrsSafe(url)} class="course-card" data-subject="${escapeHtml(course.subject)}" data-course-id="${escapeHtml(course.id)}" data-grade="${course.grade || ''}" data-level="${level}" data-status="community" data-curriculum="${escapeHtml(course.curriculum || 'cn-national')}" data-source-type="${isUserCreatedCourse(course) ? 'user' : 'batch'}" data-user-created="${isUserCreatedCourse(course) ? '1' : '0'}" data-approved-at="${escapeHtml(course.approved_at || course.updated || '')}" data-course-name="${escapeHtml(name)}" data-course-desc="${escapeHtml(desc)}">
       <div class="card-cover-external">
         <span class="cover-glyph">${glyph}</span>
@@ -653,7 +666,7 @@ function renderExternalCard(course) {
         <p class="card-desc">${escapeHtml(desc || '作者在自己知识库中托管的社区投稿课件')}</p>
         <div class="card-tags">${tags.join('\n          ')}</div>
       </div>
-      <div class="card-footer"><div class="card-meta">${meta}</div></div>
+      <div class="card-footer"><div class="card-meta">${meta}</div><div style="display:flex;align-items:center;gap:8px;">${likeHtml}</div></div>
     </a>`;
 }
 

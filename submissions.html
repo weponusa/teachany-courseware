@@ -188,15 +188,18 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
 </div>
 
 <script src="./data/submissions-directory.js"></script>
+<script src="./scripts/courseware-hub.js?v=20270101-mount-like"></script>
 <script>
 (function(){
   "use strict";
   var DATA = window.SUBMISSION_DIRECTORY || {items:[],removed:[]};
-  var ORDER = ["chinese","math","english","physics","chemistry","biology","geography","history","info-tech","other"];
+  var ORDER = ["chinese","math","english","physics","chemistry","biology","geography","history","info-tech","science","politics","psychology","general-tech","cross-subject","art","pe-health","labor","engineering","other"];
   var GLYPH = {chinese:"语",math:"数",english:"英",physics:"物",chemistry:"化",biology:"生",
-    geography:"地",history:"史","info-tech":"信",other:"综"};
+    geography:"地",history:"史","info-tech":"信",science:"科",politics:"政",psychology:"心",
+    "general-tech":"技","cross-subject":"跨",art:"艺","pe-health":"体",labor:"劳",engineering:"工",other:"综"};
   var LABEL = {chinese:"语文",math:"数学",english:"英语",physics:"物理",chemistry:"化学",biology:"生物",
-    geography:"地理",history:"历史","info-tech":"信息科技",other:"综合实践"};
+    geography:"地理",history:"历史","info-tech":"信息科技",science:"科学",politics:"道法",psychology:"心理",
+    "general-tech":"通用技术","cross-subject":"跨学科",art:"艺术","pe-health":"体育健康",labor:"劳动",engineering:"工程与信号",other:"综合实践"};
   var currentSubject = "all";
 
   function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
@@ -233,10 +236,18 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
       if(currentSubject!=="all" && x.subject!==currentSubject) return false;
       if(stage!=="all" && x.stage!==stage) return false;
       if(q){
-        var hay = (x.name+" "+(x.description||"")+" "+(x.tags||[]).join(" ")+" "+x.author).toLowerCase();
+        var hay = (x.name+" "+(x.node_id||"")+" "+(x.description||"")+" "+(x.tags||[]).join(" ")+" "+x.author).toLowerCase();
         if(hay.indexOf(q)===-1) return false;
       }
       return !!safeUrl(x.url);
+    });
+    // 同组内按 💗 评分降序、最新投稿次之
+    var hub = window.TeachAnyHub;
+    list.sort(function(a, b){
+      var la = hub && typeof hub.getLikeCount === "function" ? hub.getLikeCount(a.id, a.likes || 0) : (a.likes || 0);
+      var lb = hub && typeof hub.getLikeCount === "function" ? hub.getLikeCount(b.id, b.likes || 0) : (b.likes || 0);
+      if(lb !== la) return lb - la;
+      return String(b.approved_at || "").localeCompare(String(a.approved_at || ""));
     });
     if(!list.length){ $("catalog").innerHTML = "<div class='empty'>没有符合条件的课件</div>"; return; }
     var html = "";
@@ -246,20 +257,29 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
       html += "<section class='group'><div class='group-head'><span class='glyph'>"+GLYPH[s]+"</span>"+
         "<h3>"+LABEL[s]+"</h3><small>"+rows.length+" 个课件</small></div><div class='grid'>";
       rows.forEach(function(x){
+        var likeHtml = (hub && typeof hub.renderLikeButtonHtml === "function")
+          ? hub.renderLikeButtonHtml(x.id, x.likes || 0)
+          : "";
+        var nodeBadge = x.node_id
+          ? "<a class='badge' style='text-decoration:none;background:rgba(139,92,246,.16);color:#c4b5fd;' href='path.html?node="+encodeURIComponent(x.node_id)+"' title='查看所挂载的知识节点'>📌 "+esc(x.node_id)+"</a>"
+          : "";
         html += "<article class='card'><div class='card-top'><span class='badge'>"+esc(x.gradeText)+"</span>"+
-          "<span class='badge stage'>"+esc(x.subjectLabel)+"</span></div>"+
+          "<span class='badge stage'>"+esc(x.subjectLabel)+"</span>"+nodeBadge+"</div>"+
           "<h4>"+esc(x.name)+"</h4>"+
           "<p>"+esc(x.description || "点击右侧链接打开互动课件")+"</p>"+
           "<div class='card-foot'><span>"+esc(x.author)+(x.approved_at ? " · "+esc(x.approved_at) : "")+"</span>"+
-          "<a href='"+esc(x.url)+"' target='_blank' rel='noopener noreferrer'>打开课件 →</a></div></article>";
+          "<div style='display:flex;align-items:center;gap:8px;'>"+likeHtml+
+          "<a href='"+esc(x.url)+"' target='_blank' rel='noopener noreferrer'>打开课件 →</a></div></div></article>";
       });
       html += "</div></section>";
     });
     $("catalog").innerHTML = html;
   }
 
-  // 同页投稿表单：直接 POST 到社区站 API（已开启 CORS）
-  var API = "https://teachany-community.pages.dev/api/submit-link";
+  // 同页投稿表单：主站优先走同源 /api/submit-link，失败回退社区站 API
+  var APIS = (/^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !location.hostname.endsWith("github.io"))
+    ? [location.origin + "/api/submit-link", "https://teachany-community.pages.dev/api/submit-link"]
+    : ["https://teachany-community.pages.dev/api/submit-link", "https://www.teachany.cn/api/submit-link"];
   var sf = $("submitFormEl"), sBtn = $("sBtn"), sResult = $("sResult");
   var savedAuthor = localStorage.getItem("teachany_author");
   if(savedAuthor) $("sAuthor").value = savedAuthor;
@@ -287,15 +307,34 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
     sBtn.disabled = true; sBtn.textContent = "正在打开链接确认…";
     sResult.className = "submit-result";
     try{
-      var resp = await fetch(API, {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
-      });
-      var data = await resp.json();
+      var resp, data, lastErr;
+      for(var i=0;i<APIS.length;i++){
+        try{
+          var r = await fetch(APIS[i], {
+            method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+          });
+          var ct = r.headers.get("content-type") || "";
+          if(ct.indexOf("application/json") !== -1){
+            var j = await r.json();
+            if((r.status===404 || r.status===502) && !j.code){ lastErr = new Error("HTTP "+r.status); continue; }
+            resp = r; data = j; break;
+          }
+          lastErr = new Error("HTTP "+r.status);
+        }catch(fe){ lastErr = fe; }
+      }
+      if(!resp) throw (lastErr || new Error("网络请求失败"));
       if(resp.ok && data.ok){
         showResult("ok", "<b>已挂上去了 ✓</b><br>课件已挂到知识点节点，其他老师很快就能在 TeachAny 上看到。"+
           "<div class='kv'><span>"+esc(data.name||"")+"</span><span>"+esc(data.node_id||"")+"</span>"+
           (data.tree ? "<span>"+esc(data.tree.replace("data/trees/",""))+"</span>" : "")+"</div>"+
           "<div class='hint'>站点约 3–6 分钟后刷新即可在下方目录看到。</div>");
+        if(window.TeachAnyHub && typeof TeachAnyHub.registerMountedCourse === "function"){
+          TeachAnyHub.registerMountedCourse({
+            id: data.course_id, node_id: data.node_id, name: data.name,
+            subject: data.subject, grade: data.grade, author: author || "匿名用户",
+            description: payload.description || "", source_url: url, likes: 0
+          });
+        }
         sf.reset();
         if(author) $("sAuthor").value = author;
       } else if(data.code === "DUPLICATE"){
@@ -314,6 +353,10 @@ details ul{margin-top:10px;padding-left:18px;line-height:1.9}
   $("q").addEventListener("input", render);
   $("stageSel").addEventListener("change", render);
   pills(); render();
+  if(window.TeachAnyHub && typeof TeachAnyHub.init === "function"){
+    TeachAnyHub.init().then(function(){ render(); }).catch(function(){});
+  }
+  window.addEventListener("teachany:likes-updated", render);
 })();
 </script>
 </body>
