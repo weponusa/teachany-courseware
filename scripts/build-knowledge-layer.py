@@ -58,6 +58,7 @@ STAGE_BY_PATH = {"elementary": "elementary", "middle": "middle", "high": "high",
 SUBJECT_WHITELIST = {
     "math", "chinese", "physics", "biology", "english", "chemistry", "history",
     "geography", "info-tech", "science", "politics", "psychology", "ela",
+    "general-tech", "cross-subject", "art", "pe-health", "labor",
 }
 
 
@@ -463,11 +464,15 @@ def main() -> int:
         o["prereqs_enriched"] = enriched
         ov_out[tid] = o
     outputs[D / "node-enrichment-overlay.json"] = {
-        "version": "1.0.0", "generated_at": now(),
+        "version": overlay_src.get("version", "2.0.0"), "generated_at": now(),
         "source": overlay_src.get("source", "teachany-cn-trees+seed"),
         "policy": overlay_src.get("policy", "overlay-only; does-not-modify-cn-trees"),
         "stats": {"nodes": len(ov_out), "hard_edges": hard, "soft_edges": soft,
                   "nodes_with_misconceptions": len(ov_out),
+                  "nodes_with_sub_concepts": sum(1 for v in ov_out.values() if v.get("sub_concepts")),
+                  "nodes_with_skills": sum(1 for v in ov_out.values() if v.get("skills")),
+                  "nodes_with_bloom": sum(1 for v in ov_out.values() if v.get("bloom_level")),
+                  "nodes_with_competencies": sum(1 for v in ov_out.values() if v.get("core_competencies")),
                   "seed_nodes": (overlay_src.get("stats") or {}).get("seed_nodes", 0)},
         "nodes": ov_out,
     }
