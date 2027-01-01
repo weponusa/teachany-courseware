@@ -53,7 +53,8 @@ class LearningPathSystem {
       // 1. 并行加载节点元数据和课件注册表
       const [nodesData, registryData] = await Promise.all([
         this._fetchJSON('./data/nodes-metadata.json'),
-        this._fetchJSON('./registry.json')
+        this._fetchJSON('./registry.json'),
+        window.TeachAnyHub ? window.TeachAnyHub.init().catch(() => {}) : Promise.resolve(),
       ]);
 
       // 2. 构建节点索引
@@ -141,7 +142,7 @@ class LearningPathSystem {
     // v7.9.14：对大文件（nodes-metadata / registry）加 localStorage 缓存，TTL 1小时
     const CACHE_TTL = 3600000;
     // v7.11.1: bump cache namespace after registry/courseware URL cleanup
-    const cacheKey = 'teachany_lp_cache_v2_' + url.replace(/[^a-z0-9]/gi, '_');
+    const cacheKey = 'teachany_lp_cache_v3_' + url.replace(/[^a-z0-9]/gi, '_');
     try {
       const cached = localStorage.getItem(cacheKey);
       if (cached) {
@@ -641,8 +642,12 @@ class LearningPathSystem {
     const simple = role === 'student' || role === 'parent';
     const isParent = role === 'parent';
 
+    const hasHubCourse = (node) => !!(window.TeachAnyHub
+      && typeof window.TeachAnyHub.getAllCoursesForNode === 'function'
+      && window.TeachAnyHub.getAllCoursesForNode(node.id).length > 0);
+
     const coursewareBadge = (node) => {
-      if (node.hasCourseware || node.coursewareCount > 0) {
+      if (node.hasCourseware || node.coursewareCount > 0 || hasHubCourse(node)) {
         return `<span class="badge badge-green">${simple ? '有练习' : `📖 ${node.coursewareCount || '有'}课件`}</span>`;
       }
       return `<span class="badge badge-gray">${simple ? '暂无练习' : '暂无课件'}</span>`;
@@ -659,12 +664,16 @@ class LearningPathSystem {
     };
 
     const c = path.current;
-    const cw = path.current.coursewares || [];
+    this._lastRendered = { nodeId, containerId };
+    const hubCourses = (window.TeachAnyHub && typeof window.TeachAnyHub.getAllCoursesForNode === 'function')
+      ? window.TeachAnyHub.getAllCoursesForNode(nodeId)
+      : [];
+    const cw = hubCourses.length > 0 ? hubCourses : (path.current.coursewares || []);
     const shortDef = (c.definition || '').replace(/\s+/g, ' ').trim();
     const simpleDef = shortDef.length > 90 ? shortDef.slice(0, 90) + '…' : shortDef;
     const firstCourse = cw[0];
     const firstCourseUrl = firstCourse
-      ? (firstCourse.url || ('./' + firstCourse.path + '/index.html'))
+      ? (firstCourse.source_url || firstCourse.download_url || firstCourse.url || (firstCourse.path ? ('./' + firstCourse.path + '/index.html') : ''))
       : '';
     const nextFlat = [];
     const walkNext = (nodes, depth) => {
@@ -731,20 +740,37 @@ class LearningPathSystem {
             <div class="stat-item"><span class="stat-val">${path.summary.prerequisiteCount}</span><span class="stat-lbl">近期前置</span></div>
             <div class="stat-item"><span class="stat-val">${path.summary.nextStepCount}</span><span class="stat-lbl">后续方向</span></div>
             <div class="stat-item"><span class="stat-val">${path.summary.parallelCount}</span><span class="stat-lbl">并列知识</span></div>
-            <div class="stat-item"><span class="stat-val">${path.summary.coursewareCount}</span><span class="stat-lbl">可用课件</span></div>
+            <div class="stat-item"><span class="stat-val">${cw.length}</span><span class="stat-lbl">可用课件</span></div>
           </div>`}
         </div>
-        ${cw.length > 0 ? `
+        ${(() => {
+          const rawGp = c.graph_path || '';
+          const treePath = rawGp ? (String(rawGp).startsWith('data/trees/') ? String(rawGp) : `data/trees/${rawGp}`) : '';
+          if (window.TeachAnyHub && typeof window.TeachAnyHub.renderNodeCoursewareHtml === 'function') {
+            return `<div class="courseware-list">${window.TeachAnyHub.renderNodeCoursewareHtml(nodeId, {
+              nodeName: c.name,
+              subject: c.subject || '',
+              grade: c.grade || 0,
+              treePath,
+              theme: 'light',
+              showMountButton: true,
+              showEmptyHint: !simple,
+            })}</div>`;
+          }
+          return cw.length > 0 ? `
           <div class="courseware-list">
             <div class="cw-title">${simple ? '可以打开的练习' : '📖 可用课件'}</div>
-            ${cw.map(course => `
-              <a href="${course.url || ('./' + course.path + '/index.html')}" class="cw-link" target="_blank">
+            ${cw.map(course => {
+              const u = course.source_url || course.download_url || course.url || (course.path ? ('./' + course.path + '/index.html') : '');
+              return u ? `
+              <a href="${u}" class="cw-link" target="_blank" rel="noopener noreferrer">
                 ${course.name || course.id}
                 ${!simple && course.status === 'official' ? '<span class="badge badge-red">⭐ 官方</span>' : ''}
-              </a>
-            `).join('')}
+              </a>` : '';
+            }).join('')}
           </div>
-        ` : ''}
+          ` : '';
+        })()}
       </div>`;
 
     // ===== 增强层：必备/建议/错因（只读叠加，不改课标树）——学生/家长隐藏 =====
@@ -942,6 +968,18 @@ class LearningPathSystem {
 // ─── 全局实例 ────────────────────────────────────
 
 window.TeachAnyLearningPath = new LearningPathSystem();
+
+// 💗 评分或新挂载课件后实时刷新当前学习路径节点卡片
+if (typeof window !== 'undefined') {
+  const _refreshLpView = () => {
+    const sys = window.TeachAnyLearningPath;
+    if (sys && sys._lastRendered && sys.initialized) {
+      sys.renderPathVisualization(sys._lastRendered.nodeId, sys._lastRendered.containerId);
+    }
+  };
+  window.addEventListener('teachany:course-mounted', _refreshLpView);
+  window.addEventListener('teachany:likes-updated', _refreshLpView);
+}
 
 // ─── 公共API ─────────────────────────────────────
 

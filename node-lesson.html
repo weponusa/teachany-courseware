@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/webp" href="./assets/teachany-icon.webp">
+<title>互动精讲课 · TeachAny</title>
+<style>
+:root{
+  --bg:#0f172a;--bg2:#1e293b;--card:rgba(30,41,59,.72);--border:rgba(148,163,184,.16);
+  --text:#f8fafc;--dim:#94a3b8;--dimmer:#64748b;--primary:#3b82f6;--accent:#38bdf8;
+  --success:#10b981;--warn:#f59e0b;--pink:#f472b6;--violet:#8b5cf6;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,"Inter","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.75;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(700px 420px at 10% -8%,rgba(59,130,246,.14),transparent 65%),
+             radial-gradient(700px 420px at 92% 0%,rgba(16,185,129,.10),transparent 65%)}
+.wrap{position:relative;z-index:1}
+.top-bar{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;
+  background:#1e293b;border-bottom:1px solid rgba(148,163,184,.15);gap:16px;flex-wrap:wrap}
+.top-bar h1{font-size:19px;font-weight:800;background:linear-gradient(135deg,#60a5fa,#34d399);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;display:flex;align-items:center;gap:9px}
+.top-bar h1 img{height:32px;width:32px}
+.nav-links{display:flex;gap:6px;flex-wrap:wrap}
+.nav-links a{color:#94a3b8;text-decoration:none;font-size:13px;padding:6px 11px;border-radius:8px;transition:.15s}
+.nav-links a:hover{color:#fff;background:rgba(148,163,184,.12)}
+main{max-width:1000px;margin:0 auto;padding:26px 22px 70px}
+.hero{margin-bottom:18px}
+.kicker{display:inline-block;font-size:11px;font-weight:700;letter-spacing:1.5px;color:#7dd3fc;
+  border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.09);padding:3px 12px;border-radius:999px;margin-bottom:10px}
+h2.title{font-size:30px;font-weight:800;line-height:1.35;margin-bottom:5px}
+.sub-en{font-size:13.5px;color:var(--dim);margin-bottom:12px}
+.meta-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tag{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;background:rgba(59,130,246,.16);color:#93c5fd}
+.tag.alt{background:rgba(139,92,246,.16);color:#c4b5fd}
+.tag.green{background:rgba(16,185,129,.16);color:#6ee7b7}
+.tag.amber{background:rgba(245,158,11,.16);color:#fcd34d}
+.definition{background:rgba(59,130,246,.08);border-left:3px solid rgba(59,130,246,.55);
+  border-radius:10px;padding:13px 17px;font-size:14.5px;line-height:1.85;color:#e2e8f0}
+.progress-wrap{display:flex;align-items:center;gap:12px;margin:16px 0 10px;font-size:12.5px;color:var(--dim)}
+.progress-track{flex:1;height:8px;background:rgba(148,163,184,.14);border-radius:99px;overflow:hidden}
+.progress-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#10b981);transition:width .35s}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tab{appearance:none;border:1px solid var(--border);background:rgba(30,41,59,.6);color:var(--dim);
+  border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:.16s}
+.tab:hover{color:#fff;border-color:rgba(96,165,250,.5)}
+.tab.active{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.55);color:#bae6fd}
+.tab .done{color:#6ee7b7;margin-left:4px}
+.panel{display:none;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px}
+.panel.active{display:block;animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel h3{font-size:18px;font-weight:800;margin-bottom:5px;display:flex;align-items:center;gap:9px}
+.panel .hint{font-size:12.5px;color:var(--dimmer);margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{background:rgba(15,23,42,.45);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.card .lbl{font-size:11px;font-weight:700;color:#7dd3fc;letter-spacing:.5px;margin-bottom:6px}
+.card .val{font-size:13.5px;color:#e2e8f0;line-height:1.8}
+.card.clickable{cursor:pointer;transition:.16s}
+.card.clickable:hover{border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.08)}
+.card .more{display:none;margin-top:8px;font-size:12.5px;color:#cbd5e1;border-top:1px dashed rgba(148,163,184,.2);padding-top:8px}
+.card.open .more{display:block}
+input[type=text],textarea{width:100%;background:#0f172a;border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:10px 13px;font-size:13.5px;font-family:inherit;outline:none}
+input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(56,189,248,.16)}
+textarea{resize:vertical;min-height:88px}
+.btn{appearance:none;border:0;border-radius:10px;padding:9px 18px;font-size:13px;font-weight:700;cursor:pointer;
+  font-family:inherit;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;transition:.16s}
+.btn:hover:not(:disabled){filter:brightness(1.1)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:rgba(148,163,184,.12);color:#cbd5e1;border:1px solid var(--border)}
+.btn.sm{padding:6px 13px;font-size:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.step-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.step-num{width:34px;height:34px;border-radius:10px;background:rgba(59,130,246,.18);color:#93c5fd;
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0}
+.step-title{font-size:15px;font-weight:700;color:#bfdbfe}
+.step-dots{display:flex;gap:5px;margin-left:auto}
+.step-dots i{width:8px;height:8px;border-radius:99px;background:rgba(148,163,184,.25)}
+.step-dots i.on{background:var(--accent)}
+.q-card{background:rgba(15,23,42,.5);border:1px solid var(--border);border-radius:13px;padding:16px;margin-bottom:12px}
+.q-head{font-size:14px;font-weight:600;color:#f1f5f9;line-height:1.8;margin-bottom:10px;white-space:pre-wrap}
+.q-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;
+  background:rgba(139,92,246,.18);color:#c4b5fd;margin-right:8px}
+.opt{display:flex;gap:9px;align-items:flex-start;padding:8px 11px;margin:5px 0;border-radius:9px;
+  border:1px solid var(--border);cursor:pointer;font-size:13.5px;color:#cbd5e1;transition:.14s}
+.opt:hover{background:rgba(59,130,246,.1);border-color:rgba(96,165,250,.4)}
+.opt.sel{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.6);color:#fff}
+.opt.correct{background:rgba(16,185,129,.16);border-color:rgba(16,185,129,.6);color:#a7f3d0}
+.opt.wrong{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.55);color:#fecaca}
+.feedback{margin-top:11px;border-radius:10px;padding:11px 14px;font-size:13px;line-height:1.8;display:none}
+.feedback.show{display:block}
+.feedback.ok{background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#a7f3d0}
+.feedback.no{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);color:#fcd34d}
+.feedback b{color:#fff}
+.mis{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;margin-bottom:9px;border:1px solid var(--border);
+  border-radius:11px;background:rgba(15,23,42,.4);cursor:pointer;transition:.16s}
+.mis:hover{border-color:rgba(245,158,11,.5)}
+.mis.checked{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.55)}
+.mis .box{width:17px;height:17px;border:1px solid rgba(148,163,184,.5);border-radius:5px;flex-shrink:0;margin-top:3px}
+.mis.checked .box{background:var(--warn);border-color:var(--warn)}
+.mis .txt{flex:1;font-size:13.5px;color:#fecaca;line-height:1.75}
+.mis .tp{font-size:11px;color:var(--dimmer);white-space:nowrap}
+.rubric{list-style:none;margin-top:8px}
+.rubric li{font-size:13px;color:#cbd5e1;padding:5px 0 5px 22px;position:relative}
+.rubric li::before{content:"☐";position:absolute;left:0;color:var(--accent)}
+.rubric li.checked{color:#a7f3d0}
+.rubric li.checked::before{content:"☑"}
+.chat-log{max-height:340px;overflow-y:auto;margin-bottom:12px}
+.msg{border-radius:11px;padding:10px 13px;margin-bottom:8px;font-size:13.5px;line-height:1.8;white-space:pre-wrap}
+.msg.user{background:rgba(59,130,246,.14);color:#bfdbfe}
+.msg.ai{background:rgba(16,185,129,.1);color:#d1fae5}
+.msg.err{background:rgba(239,68,68,.12);color:#fecaca}
+.chips{display:flex;gap:7px;flex-wrap:wrap}
+.chip{font-size:12.5px;padding:5px 12px;border-radius:999px;background:rgba(16,185,129,.1);color:#a7f3d0;
+  text-decoration:none;border:1px solid rgba(16,185,129,.28);transition:.15s}
+.chip:hover{background:rgba(16,185,129,.2);color:#fff}
+details.syllabus{background:rgba(15,23,42,.45);border:1px solid var(--border);border-radius:12px;padding:12px 16px;
+  font-size:13px;color:var(--dim);margin-top:14px}
+details.syllabus summary{cursor:pointer;color:#94a3b8;font-weight:600}
+details.syllabus p{margin-top:9px;line-height:1.8}
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 6px;padding:15px 18px;
+  background:var(--card);border:1px solid var(--border);border-radius:16px}
+.actions .label{font-size:12.5px;color:var(--dim);flex:1;min-width:190px}
+.loading,.error{text-align:center;padding:60px 20px;color:var(--dim);font-size:15px}
+.error{border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.08);border-radius:16px;color:#fecaca}
+.foot{text-align:center;font-size:12px;color:var(--dimmer);padding:0 24px 36px}
+.foot a{color:#60a5fa;text-decoration:none}
+@media(max-width:680px){h2.title{font-size:24px}.panel{padding:16px}main{padding:20px 14px 50px}.tab{padding:8px 11px;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <h1><img src="./assets/teachany-icon.webp" alt="TeachAny">TeachAny · 互动精讲课</h1>
+    <nav class="nav-links">
+      <a href="index.html">📋 课件库</a>
+      <a href="knowledge-map.html">🗺️ 全科知识图谱</a>
+      <a href="tree.html">🌳 知识地图</a>
+      <a href="path.html" id="navPath">🧭 学习路径</a>
+      <a href="submissions.html">✍️ 社区投稿</a>
+    </nav>
+  </div>
+  <main id="app"><div class="loading">正在加载互动精讲课…</div></main>
+  <p class="foot">课件内容由 TeachAny 本地课标与知识层素材驱动（data/course-materials、data/kp）· 不改动权威知识树 · © 2026 TeachAny Contributors</p>
+</div>
+
+<script src="./scripts/courseware-hub.js?v=20270101-mount-like"></script>
+<script>
+(function () {
+  "use strict";
+  var app = document.getElementById("app");
+  var qs = new URLSearchParams(location.search);
+  var nodeId = (qs.get("node") || qs.get("node_id") || "").trim();
+  var PROGRESS_KEY = "teachany_lesson_progress_v1";
+  var P = null;          // 当前课件素材包
+  var state = null;      // 学习进度
+  var activeTab = 0;
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function readProgress() {
+    try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveProgress() {
+    try { var all = readProgress(); all[nodeId] = state; localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+  function loadJson(url) {
+    return fetch(url, { cache: "default" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status + " · " + url);
+      return r.json();
+    });
+  }
+  function countDone() {
+    var n = 0;
+    if (state.anchor) n++;
+    if (state.outline >= (P.course_outline || []).length && (P.course_outline || []).length) n++;
+    if ((P.diagnostic_questions || []).length && Object.keys(state.quiz || {}).length >= (P.diagnostic_questions || []).length) n++;
+    if ((P.misconceptions || []).length && (state.mis || []).length >= (P.misconceptions || []).length) n++;
+    if (state.task) n++;
+    if ((state.chat || []).some(function (m) { return m.role === "ai" && !m.err && !m.pending; })) n++;
+    return n;
+  }
+  function paintProgress() {
+    var done = countDone(), total = 6;
+    var fill = document.querySelector(".progress-fill");
+    var label = document.getElementById("progressLabel");
+    if (fill) fill.style.width = Math.round(done / total * 100) + "%";
+    if (label) label.textContent = "已完成 " + done + " / " + total + " 个环节";
+    document.querySelectorAll(".tab").forEach(function (t, i) {
+      var mark = t.querySelector(".done");
+      var ok = [state.anchor,
+                (P.course_outline || []).length && state.outline >= (P.course_outline || []).length,
+                (P.diagnostic_questions || []).length && Object.keys(state.quiz || {}).length >= (P.diagnostic_questions || []).length,
+                (P.misconceptions || []).length && (state.mis || []).length >= (P.misconceptions || []).length,
+                state.task, (state.chat || []).some(function (m) { return m.role === "ai" && !m.err && !m.pending; })][i];
+      if (ok && !mark) t.insertAdjacentHTML("beforeend", '<span class="done">✓</span>');
+      if (!ok && mark) mark.remove();
+    });
+  }
+  function markStep(i) { activeTab = i; paintProgress(); saveProgress(); }
+
+  /* ── 诊断题：从 stem 解析 A/B/C/D 选项，否则按简答处理 ── */
+  function parseOptions(stem) {
+    var re = /(?:^|\n)\s*([A-D])[.、．]\s*([\s\S]*?)(?=\n\s*[A-D][.、．]|$)/g;
+    var out = [], m;
+    while ((m = re.exec(stem)) !== null) {
+      var t = m[2].replace(/\s+/g, " ").trim();
+      if (t) out.push({ key: m[1], text: t, at: m.index });
+    }
+    return out.length >= 3 ? out : null;
+  }
+  function questionStem(stem, opts) {
+    if (!opts || !opts.length) return stem;
+    return stem.slice(0, opts[0].at).trim();
+  }
+  function gradeFreeText(answer, input) {
+    var a = String(answer || "").replace(/[，。；、,.;：:（）()\s]/g, "");
+    var b = String(input || "").replace(/[，。；、,.;：:（）()\s]/g, "");
+    if (!b) return { ok: false, ratio: 0 };
+    // 中文按 2–4 字滑窗取关键词，英文按单词
+    var kws = [];
+    if (/[\u4e00-\u9fff]/.test(a)) {
+      for (var i = 0; i + 2 <= a.length; i += 2) kws.push(a.slice(i, i + 2));
+    } else {
+      kws = a.toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; });
+    }
+    kws = kws.filter(function (w, i, arr) { return arr.indexOf(w) === i; }).slice(0, 24);
+    if (!kws.length) return { ok: b.length > 4, ratio: b.length > 4 ? 1 : 0 };
+    var hit = kws.filter(function (w) { return b.toLowerCase().indexOf(w.toLowerCase()) !== -1; }).length;
+    var ratio = hit / kws.length;
+    return { ok: ratio >= 0.34, ratio: ratio };
+  }
+
+  /* ── 六个环节的 HTML ── */
+  function anchorHtml() {
+    var h = '<h3>🌍 问题锚点 · 这节课要解决什么</h3><div class="hint">先看真实情境，再写下你自己关心的问题；后面的 AI 学伴会带着这个问题陪你推进。</div>';
+    var sc = P.real_world_scenarios || [];
+    if (sc.length) {
+      h += '<div class="grid2">' + sc.map(function (s, i) {
+        return '<div class="card clickable" data-sc="' + i + '"><div class="lbl">真实情境 ' + (i + 1) + '</div><div class="val">' + esc(s) + '</div>' +
+          '<div class="more">试着想一想：这个情境里，本课的哪个概念在起作用？先自己说一遍，再进入「概念精讲」。</div></div>';
+      }).join('') + '</div>';
+    }
+    var we = P.worked_example || {};
+    if (we.stem) {
+      h += '<div class="card" style="margin-top:12px"><div class="lbl">✍️ 先想一想 · 典型例题</div><div class="val">' + esc(we.stem) + '</div>' +
+        (we.solution_outline ? '<div class="val" style="color:#a7f3d0;margin-top:6px">参考思路：' + esc(we.solution_outline) + '</div>' : '') + '</div>';
+    }
+    h += '<div class="row"><input type="text" id="anchorInput" placeholder="写下你想通过这节课解决的问题…" value="' + esc(state.anchor || '') + '" style="flex:1;min-width:220px">' +
+      '<button type="button" class="btn" id="anchorSave">锁定我的问题</button></div>' +
+      '<div class="hint" id="anchorTip" style="margin-top:9px">' + (state.anchor ? '✅ 已锁定：' + esc(state.anchor) : '锁定后可在「AI 学伴」里随时追问。') + '</div>';
+    return h;
+  }
+
+  function conceptHtml() {
+    var steps = P.course_outline || [];
+    var k = Math.min(state.outline || 0, Math.max(steps.length - 1, 0));
+    var h = '<h3>🧩 概念精讲 · 分步推进</h3><div class="hint">按 ' + steps.length + ' 步走完本课路径，每一步都可以对照课标要点与核心概念。</div>';
+    h += '<div class="step-head"><div class="step-num">' + (k + 1) + '</div><div class="step-title">' + esc((steps[k] && steps[k].section) || ("第 " + (k + 1) + " 步")) + '</div>' +
+      '<div class="step-dots">' + steps.map(function (_, i) { return '<i class="' + (i <= k ? "on" : "") + '"></i>'; }).join('') + '</div></div>';
+    if (steps[k]) {
+      h += '<div class="card"><div class="lbl">本步聚焦</div><div class="val">' + esc(steps[k].focus || '结合已有素材理解本步内容') + '</div>' +
+        (steps[k].activity ? '<div class="val" style="color:var(--dim);margin-top:7px">👉 ' + esc(steps[k].activity) + '</div>' : '') + '</div>';
+    }
+    var points = P.points || [], concepts = P.concepts || [], skills = P.skills || [];
+    if (points.length || concepts.length || skills.length) {
+      h += '<div class="hint" style="margin:14px 0 8px">📌 点击卡片展开本课要点（来自本地课标与知识层素材）</div><div class="grid2">';
+      points.forEach(function (s, i) { h += '<div class="card clickable" data-card="p' + i + '"><div class="lbl">课标锚点 ' + (i + 1) + '</div><div class="val">' + esc(s.slice(0, 150)) + (s.length > 150 ? "…" : "") + '</div><div class="more">' + esc(s) + '</div></div>'; });
+      concepts.forEach(function (s, i) { h += '<div class="card clickable" data-card="c' + i + '"><div class="lbl">核心概念 ' + (i + 1) + '</div><div class="val">' + esc(s.slice(0, 150)) + (s.length > 150 ? "…" : "") + '</div><div class="more">' + esc(s) + '</div></div>'; });
+      skills.forEach(function (s, i) { h += '<div class="card clickable" data-card="s' + i + '"><div class="lbl">关键技能 ' + (i + 1) + '</div><div class="val">' + esc(s.slice(0, 150)) + (s.length > 150 ? "…" : "") + '</div><div class="more">' + esc(s) + '</div></div>'; });
+      h += '</div>';
+    }
+    if (P.textbook_chapter) h += '<div class="hint" style="margin-top:12px">📚 教材章节：' + esc(P.textbook_chapter) + '</div>';
+    h += '<div class="row"><button type="button" class="btn ghost" id="prevStep"' + (k === 0 ? " disabled" : "") + '>← 上一步</button>' +
+      '<button type="button" class="btn" id="nextStep">' + (k >= steps.length - 1 ? "完成本环节 ✓" : "下一步 →") + '</button>' +
+      '<span class="hint" style="margin:0">进度 ' + (k + 1) + ' / ' + steps.length + '</span></div>';
+    return h;
+  }
+
+  function quizHtml() {
+    var qs2 = P.diagnostic_questions || [];
+    var h = '<h3>📝 诊断练习 · 作答即判分</h3><div class="hint">先独立作答，提交后立刻给出答案、解析与错因提示；选择题自动判分，简答题按关键词覆盖给出参考判断。</div>';
+    if (!qs2.length) return h + '<div class="card"><div class="val">本节点暂无诊断题，可直接进入下一环节。</div></div>';
+    qs2.forEach(function (q, i) {
+      var opts = parseOptions(q.stem);
+      var answered = state.quiz && state.quiz[i];
+      h += '<div class="q-card" data-q="' + i + '"><div class="q-head"><span class="q-badge">诊断 ' + (i + 1) + '</span>' + esc(questionStem(q.stem, opts)) + '</div>';
+      if (opts) {
+        h += '<div class="opts">';
+        opts.forEach(function (o) {
+          var cls = "opt";
+          if (answered) {
+            if (o.key === String(q.answer || "").trim().charAt(0).toUpperCase()) cls += " correct";
+            else if (o.key === answered.choice) cls += " wrong";
+          }
+          h += '<div class="' + cls + '" data-opt="' + esc(o.key) + '"><b>' + esc(o.key) + '.</b><span>' + esc(o.text) + '</span></div>';
+        });
+        h += '</div>';
+      } else {
+        h += '<textarea data-answer placeholder="写下你的答案或推理过程…">' + esc(answered ? answered.text || "" : "") + '</textarea>';
+      }
+      if (!answered) h += '<div class="row"><button type="button" class="btn sm" data-submit="' + i + '">提交答案</button></div>';
+      h += '<div class="feedback ' + (answered ? (answered.ok ? "ok" : "no") + " show" : "") + '" id="fb-' + i + '">' +
+        (answered ? '<b>' + (answered.ok ? "✅ 判断为基本正确" : "💡 再对照解析看看") + '</b><br>' : '') +
+        (q.answer ? '<b>答案：</b>' + esc(q.answer) + '<br>' : '') +
+        (q.explain ? '<b>解析：</b>' + esc(q.explain) : '') + '</div>';
+      h += '</div>';
+    });
+    var done = Object.keys(state.quiz || {}).length;
+    h += '<div class="hint" style="margin-top:6px">已完成 ' + done + ' / ' + qs2.length + ' 题 · 答对 ' +
+      Object.keys(state.quiz || {}).filter(function (k) { return state.quiz[k].ok; }).length + ' 题</div>';
+    return h;
+  }
+
+  function misHtml() {
+    var ms = P.misconceptions || [];
+    var h = '<h3>🚧 易错辨析 · 找出你踩过的坑</h3><div class="hint">逐条对照，点选「我可能踩过」后会把纠错建议一起记下来。</div>';
+    if (!ms.length) return h + '<div class="card"><div class="val">本节点暂无易错点记录。</div></div>';
+    ms.forEach(function (m, i) {
+      var on = (state.mis || []).indexOf(i) !== -1;
+      h += '<div class="mis' + (on ? " checked" : "") + '" data-mis="' + i + '"><div class="box"></div>' +
+        '<div class="txt">' + esc(m.cue || m) + '</div>' + (m.type ? '<div class="tp">' + esc(m.type) + '</div>' : '') + '</div>';
+    });
+    h += '<div class="hint" style="margin-top:10px">已辨析 ' + (state.mis || []).length + ' / ' + ms.length + ' 条</div>';
+    return h;
+  }
+
+  function transferHtml() {
+    var sc = P.real_world_scenarios || [];
+    var task = state.task || "";
+    var h = '<h3>🚀 迁移任务 · 用一个新问题检验自己</h3><div class="hint">把本课方法迁移到新情境，写出你的方案，再按量规自评。内容只保存在你自己的浏览器里。</div>';
+    h += '<div class="card"><div class="lbl">任务情境</div><div class="val">' +
+      esc(sc[0] || (P.worked_example && P.worked_example.stem) || (P.name || nodeId) + "：设计一个能用本课概念解释或解决的新问题，并写出标准答案与评分要点。") +
+      '</div></div>';
+    h += '<div class="row" style="margin-top:12px"><textarea id="taskInput" placeholder="写出你的方案：现象 / 关键证据 / 学科解释 / 迁移应用…">' + esc(task) + '</textarea></div>';
+    h += '<div class="row"><button type="button" class="btn" id="taskSave">保存我的方案</button><span class="hint" id="taskTip" style="margin:0">' + (task ? "✅ 已保存" : "尚未保存") + '</span></div>';
+    h += '<div class="card" style="margin-top:14px"><div class="lbl">自评量规（点击勾选）</div><ul class="rubric">' +
+      ['我的方案用到了本课的核心概念或方法', '我给出了具体证据或可验证的步骤', '我能说明这个方案可以迁移到别的新情境'].map(function (r, i) {
+        return '<li class="' + ((state.rubric || []).indexOf(i) !== -1 ? "checked" : "") + '" data-rub="' + i + '">' + esc(r) + '</li>';
+      }).join('') + '</ul></div>';
+    return h;
+  }
+
+  function tutorHtml() {
+    var h = '<h3>🤝 AI 学伴 · 带着你的问题追问</h3><div class="hint">学伴会带上本课标题、课标要点与你锁定的问题一起作答；需要在线环境（本地抽查服务无 LLM 代理时会给出提示）。</div>';
+    h += '<div class="chat-log" id="chatLog"></div>';
+    h += '<div class="row"><input type="text" id="chatInput" placeholder="例如：用一句话解释这个概念，再举个反例…" style="flex:1;min-width:220px">' +
+      '<button type="button" class="btn" id="chatSend">提问</button></div>';
+    h += '<div class="hint" style="margin-top:9px">快捷追问：' +
+      ['用初中生能懂的话讲一遍', '这节课最容易错在哪', '给我一道类似的迁移题'].map(function (s) {
+        return '<button type="button" class="btn ghost sm" data-ask="' + esc(s) + '" style="margin:3px 4px 0 0">' + esc(s) + '</button>';
+      }).join('') + '</div>';
+    return h;
+  }
+
+  function extrasHtml() {
+    var h = "";
+    var pre = P.prerequisite_names || [], rel = P.related_cn_nodes || [];
+    if (pre.length || rel.length) {
+      h += '<div class="section" style="margin-top:16px"><h3 style="font-size:15px;font-weight:700;margin-bottom:8px">🗺️ 知识关联</h3>';
+      if (pre.length) h += '<div class="hint" style="margin-bottom:6px">📚 先修知识</div><div class="chips">' + pre.map(function (x) {
+        return '<a class="chip" href="./node-lesson.html?node=' + encodeURIComponent(x.id) + '">' + esc(x.name || x.id) + ' ↗</a>';
+      }).join('') + '</div>';
+      if (rel.length) h += '<div class="hint" style="margin:12px 0 6px">🔗 关联节点</div><div class="chips">' + rel.map(function (x) {
+        return '<a class="chip" href="./path.html?node=' + encodeURIComponent(x.id) + '">' + esc(x.name || x.id) + ' ↗</a>';
+      }).join('') + '</div>';
+      h += '</div>';
+    }
+    if ((P.syllabus_en || []).length) {
+      h += (P.syllabus_en || []).map(function (s) {
+        return '<details class="syllabus"><summary>📄 课标原文（英文，供对照）</summary><p>' + esc(s) + '</p></details>';
+      }).join('');
+    }
+    return h;
+  }
+
+  var TABS = [
+    { name: "① 问题锚点", render: anchorHtml },
+    { name: "② 概念精讲", render: conceptHtml },
+    { name: "③ 诊断练习", render: quizHtml },
+    { name: "④ 易错辨析", render: misHtml },
+    { name: "⑤ 迁移任务", render: transferHtml },
+    { name: "⑥ AI 学伴", render: tutorHtml },
+  ];
+
+  function renderPanel(i) {
+    var el = document.getElementById("panel-" + i);
+    if (el) el.innerHTML = TABS[i].render();
+  }
+  function switchTab(i) {
+    activeTab = i;
+    document.querySelectorAll(".tab").forEach(function (t, k) { t.classList.toggle("active", k === i); });
+    document.querySelectorAll(".panel").forEach(function (p, k) { p.classList.toggle("active", k === i); });
+    renderPanel(i);
+    if (i === 5) paintChat();
+    paintProgress();
+  }
+
+  /* ── 事件绑定（委托到 app） ── */
+  function bindEvents() {
+    app.addEventListener("click", function (e) {
+      var t = e.target;
+      var tab = t.closest ? t.closest(".tab") : null;
+      if (tab) { switchTab(Number(tab.dataset.tab)); return; }
+
+      var sc = t.closest ? t.closest("[data-sc]") : null;
+      if (sc) { sc.classList.toggle("open"); return; }
+      var card = t.closest ? t.closest("[data-card]") : null;
+      if (card) { card.classList.toggle("open"); return; }
+
+      var mis = t.closest ? t.closest("[data-mis]") : null;
+      if (mis) {
+        var i = Number(mis.dataset.mis);
+        state.mis = state.mis || [];
+        var at = state.mis.indexOf(i);
+        if (at === -1) state.mis.push(i); else state.mis.splice(at, 1);
+        saveProgress(); renderPanel(3); paintProgress(); return;
+      }
+      var rub = t.closest ? t.closest("[data-rub]") : null;
+      if (rub) {
+        var r = Number(rub.dataset.rub);
+        state.rubric = state.rubric || [];
+        var ra = state.rubric.indexOf(r);
+        if (ra === -1) state.rubric.push(r); else state.rubric.splice(ra, 1);
+        saveProgress(); renderPanel(4); return;
+      }
+
+      if (t.id === "anchorSave") {
+        var v = (document.getElementById("anchorInput").value || "").trim();
+        state.anchor = v; saveProgress(); renderPanel(0); paintProgress(); return;
+      }
+      if (t.id === "prevStep") { state.outline = Math.max(0, (state.outline || 0) - 1); saveProgress(); renderPanel(1); paintProgress(); return; }
+      if (t.id === "nextStep") {
+        var n = (P.course_outline || []).length;
+        if ((state.outline || 0) >= n - 1) { state.outline = Math.max(n, 1); switchTab(2); }
+        else { state.outline = (state.outline || 0) + 1; renderPanel(1); }
+        saveProgress(); paintProgress(); return;
+      }
+
+      var opt = t.closest ? t.closest("[data-opt]") : null;
+      if (opt && !opt.closest(".q-card").querySelector(".feedback.show")) {
+        opt.closest(".opts").querySelectorAll(".opt").forEach(function (o) { o.classList.remove("sel"); });
+        opt.classList.add("sel");
+        opt.closest(".q-card").dataset.choice = opt.dataset.opt;
+        return;
+      }
+      var sub = t.closest ? t.closest("[data-submit]") : null;
+      if (sub) { gradeQuestion(Number(sub.dataset.submit)); return; }
+
+      if (t.id === "taskSave") {
+        state.task = (document.getElementById("taskInput").value || "").trim();
+        saveProgress(); renderPanel(4); paintProgress(); return;
+      }
+      var ask = t.closest ? t.closest("[data-ask]") : null;
+      if (ask) { document.getElementById("chatInput").value = ask.dataset.ask; sendChat(); return; }
+      if (t.id === "chatSend") { sendChat(); return; }
+    });
+  }
+
+  function gradeQuestion(i) {
+    var q = (P.diagnostic_questions || [])[i];
+    if (!q) return;
+    var box = document.querySelector('.q-card[data-q="' + i + '"]');
+    var opts = parseOptions(q.stem);
+    var choice = opts ? (box.dataset.choice || "") : "";
+    var text = opts ? "" : (box.querySelector("textarea") ? box.querySelector("textarea").value.trim() : "");
+    if (opts && !choice) { alert("先选一个选项再提交"); return; }
+    if (!opts && !text) { alert("先写下你的答案再提交"); return; }
+    var ok = opts
+      ? choice === String(q.answer || "").trim().charAt(0).toUpperCase()
+      : gradeFreeText(q.answer, text).ok;
+    state.quiz = state.quiz || {};
+    state.quiz[i] = { ok: ok, choice: choice, text: text };
+    saveProgress(); renderPanel(2); paintProgress();
+  }
+
+  function paintChat() {
+    var log = document.getElementById("chatLog");
+    if (!log) return;
+    log.innerHTML = (state.chat || []).map(function (m) {
+      return '<div class="msg ' + (m.role === "user" ? "user" : (m.err ? "err" : "ai")) + '">' +
+        (m.role === "user" ? "🧑 " : "🤖 ") + esc(m.text) + '</div>';
+    }).join('') || '<div class="hint">还没有对话，试着问第一个问题。</div>';
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function buildSystemPrompt() {
+    var bits = ["你是 TeachAny 的 AI 学伴，正在陪学习者学习「" + (P.name || nodeId) + "」。" +
+      "请用中文、简洁、有教学层次地回答，优先结合本课素材，不要编造课标之外的结论。"];
+    if (P.definition_zh) bits.push("本课定义：" + P.definition_zh);
+    if ((P.points || []).length) bits.push("课标要点：" + P.points.join("；").slice(0, 800));
+    if ((P.concepts || []).length) bits.push("核心概念：" + P.concepts.join("；").slice(0, 800));
+    if ((P.misconceptions || []).length) bits.push("常见易错点：" + P.misconceptions.map(function (m) { return m.cue || m; }).join("；").slice(0, 600));
+    if ((P.diagnostic_questions || []).length) bits.push("诊断题：" + P.diagnostic_questions.map(function (q) { return q.stem; }).join("；").slice(0, 800));
+    if (state.anchor) bits.push("学习者关心的问题：" + state.anchor);
+    return bits.join("\n").slice(0, 6000);
+  }
+
+  function sendChat() {
+    var input = document.getElementById("chatInput");
+    var q = (input.value || "").trim();
+    if (!q) return;
+    state.chat = state.chat || [];
+    state.chat.push({ role: "user", text: q });
+    state.chat.push({ role: "ai", text: "正在思考…", pending: true });
+    saveProgress(); paintChat(); input.value = "";
+    var btn = document.getElementById("chatSend");
+    if (btn) { btn.disabled = true; btn.textContent = "思考中…"; }
+    var messages = [{ role: "system", content: buildSystemPrompt() }].concat(
+      (state.chat || []).filter(function (m) { return !m.pending && !m.err; }).map(function (m) { return { role: m.role, content: m.text }; })
+    );
+    fetch("./api/llm/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "GLM-4-Flash", messages: messages, max_tokens: 900 }),
+    }).then(function (r) {
+      return r.text().then(function (raw) {
+        var d = null;
+        try { d = JSON.parse(raw); } catch (e) { return { ok: false, d: { error: "服务未就绪" } }; }
+        return { ok: r.ok, d: d || {} };
+      });
+    })
+      .then(function (res) {
+        var ans = res.d && (res.d.choices && res.d.choices[0] && res.d.choices[0].message && res.d.choices[0].message.content
+          || res.d.content || res.d.answer);
+        var last = state.chat[state.chat.length - 1];
+        if (res.ok && ans) { last.text = String(ans).trim(); delete last.pending; }
+        else { last.text = "AI 学伴需要在线环境（当前环境没有可用的 LLM 代理）；可以先对照「诊断练习」的解析与「易错辨析」继续自学，部署到 TeachAny 站点后即可使用。"; last.err = true; delete last.pending; }
+      })
+      .catch(function (e) {
+        var last = state.chat[state.chat.length - 1];
+        last.text = "AI 学伴需要在线环境（当前环境没有可用的 LLM 代理）；可以先完成前面五个环节的作答与辨析。";
+        last.err = true; delete last.pending;
+      })
+      .then(function () {
+        saveProgress(); if (activeTab === 5) paintChat(); paintProgress();
+        var b = document.getElementById("chatSend"); if (b) { b.disabled = false; b.textContent = "提问"; }
+      });
+  }
+
+  function render(pack) {
+    P = pack;
+    var id = P.id || nodeId;
+    var all = readProgress();
+    state = all[nodeId] || { outline: 0, quiz: {}, mis: [], rubric: [], chat: [] };
+    ["quiz", "mis", "rubric", "chat"].forEach(function (k) {
+      if (state[k] == null || (Array.isArray(state[k]) === false && k !== "quiz")) state[k] = k === "quiz" ? {} : [];
+    });
+    if (typeof state.outline !== "number") state.outline = 0;
+
+    document.title = (P.name || id) + " · 互动精讲课 · TeachAny";
+    document.getElementById("navPath").href = "path.html?node=" + encodeURIComponent(id);
+
+    var hub = window.TeachAnyHub;
+    var builtinId = hub && typeof hub.getBuiltinCourseId === "function" ? hub.getBuiltinCourseId(id) : ("builtin-" + id);
+    var likeHtml = hub && typeof hub.renderLikeButtonHtml === "function" ? hub.renderLikeButtonHtml(builtinId, 0) : "";
+
+    var html = '<div class="hero"><span class="kicker">INTERACTIVE LESSON · 互动精讲课</span>' +
+      '<h2 class="title">' + esc(P.name || id) + '</h2>' +
+      (P.name_en && P.name_en !== P.name ? '<div class="sub-en">' + esc(P.name_en) + '</div>' : '') +
+      '<div class="meta-row">';
+    if (P.curriculum_label) html += '<span class="tag">' + esc(P.curriculum_label) + '</span>';
+    if (P.subject_label) html += '<span class="tag alt">' + esc(P.subject_label) + '</span>';
+    if (P.stage === "university" || !P.grade) html += '<span class="tag green">大学 / 进阶</span>';
+    else if (P.grade <= 6) html += '<span class="tag green">小学' + P.grade + '年级</span>';
+    else if (P.grade <= 9) html += '<span class="tag green">初中' + (P.grade - 6) + '年级</span>';
+    else html += '<span class="tag green">高中' + (P.grade - 9) + '年级</span>';
+    if (P.domain_label) html += '<span class="tag amber">' + esc(P.domain_label) + '</span>';
+    if (P.bloom_level) html += '<span class="tag amber">Bloom：' + esc(P.bloom_level) + '</span>';
+    if (P.textbook_chapter) html += '<span class="tag amber">教材：' + esc(P.textbook_chapter) + '</span>';
+    html += '</div>';
+    if (P.definition_zh) html += '<div class="definition">' + esc(P.definition_zh) + '</div>';
+    html += '<div class="progress-wrap"><span id="progressLabel">已完成 0 / 6 个环节</span><div class="progress-track"><div class="progress-fill"></div></div></div>';
+    html += '</div>';
+
+    html += '<div class="tabs">' + TABS.map(function (t, i) {
+      return '<button type="button" class="tab' + (i === 0 ? " active" : "") + '" data-tab="' + i + '">' + t.name + '</button>';
+    }).join('') + '</div>';
+    html += TABS.map(function (t, i) {
+      return '<section class="panel' + (i === 0 ? " active" : "") + '" id="panel-' + i + '"></section>';
+    }).join('');
+    html += extrasHtml();
+    html += '<div class="actions"><div class="label">这节课的六个环节都来自本节点专属素材。觉得有用可以点 💗 评分；你也可以挂载自己制作的版本，和大家一起按评分排序。</div>' +
+      likeHtml +
+      '<button type="button" class="ta-mount-link-btn" style="width:auto;margin:0;padding:8px 16px"' +
+      ' data-ta-mount-node="' + esc(id) + '" data-ta-mount-name="' + esc(P.name || id) + '"' +
+      ' data-ta-mount-subject="' + esc(P.subject || '') + '" data-ta-mount-grade="' + esc(P.grade || 0) + '"' +
+      '>🔗 上传链接挂载自制课件</button></div>';
+
+    app.innerHTML = html;
+    TABS.forEach(function (_, i) { renderPanel(i); });
+    bindEvents();
+    paintProgress();
+    if (hub && typeof hub.init === "function") hub.init().catch(function () {});
+  }
+
+  function fail(msg) {
+    app.innerHTML = '<div class="error"><b>没能加载这份互动精讲课</b><br>' + esc(msg) +
+      '<br><br><a href="./knowledge-map.html" style="color:#60a5fa">← 回全科知识图谱</a></div>';
+  }
+
+  (async function () {
+    if (!nodeId) { fail("缺少 node 参数，请从知识图谱节点进入。"); return; }
+    try {
+      var idx = await loadJson("./data/lessons/index.json");
+      var meta = (idx.nodes || {})[nodeId];
+      if (!meta) { fail("节点 <code>" + esc(nodeId) + "</code> 暂无课件素材。"); return; }
+      if (!/^s\d{2}$/.test(meta.s || "")) { fail("素材分片编号异常。"); return; }
+      var packs = await loadJson("./data/lessons/" + meta.s + ".json");
+      if (!packs[nodeId]) { fail("素材分片里找不到该节点。"); return; }
+      render(packs[nodeId]);
+    } catch (e) { fail(e && e.message ? e.message : String(e)); }
+  })();
+})();
+</script>
+</body>
+</html>

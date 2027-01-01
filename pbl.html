@@ -1445,7 +1445,7 @@ body {
   </div>
 </div>
 
-<script src="./assets/scripts/courseware-hub.js?v=20261018-cachefix"></script>
+<script src="./assets/scripts/courseware-hub.js?v=20270101-mount-like"></script>
 <script src="./assets/scripts/pbl-project-form.js?v=20260616-subjects"></script>
 <script src="./assets/scripts/pbl-bloom.js?v=20260608-goal-anchored"></script>
 <script src="./assets/scripts/pbl-archetypes.js?v=20260609-hybrid-recall"></script>
@@ -2787,40 +2787,35 @@ function onPBLNodeClick(node) {
 
   // 课件列表 HTML
   let coursewareHtml = '';
-  if (hasCourseware) {
-    let allCourses = [];
-    const hubCourses = (window.TeachAnyHub && typeof TeachAnyHub.getAllCoursesForNode === 'function')
-      ? TeachAnyHub.getAllCoursesForNode(node.id) : [];
-    allCourses.push(...hubCourses);
+  const nodeTitle = (window.KnowledgeNodeDisplay && KnowledgeNodeDisplay.resolveNodeDisplayName(node)) || node.display_name || node.name;
+  const nodeEnSub = (window.KnowledgeNodeDisplay && KnowledgeNodeDisplay.resolveNodeEnglishSubtitle(node)) || '';
+  const rawGp = node.graph_path || '';
+  const nodeTreePath = rawGp ? (String(rawGp).startsWith('data/trees/') ? String(rawGp) : `data/trees/${rawGp}`) : '';
+  window._pblActiveDetailNode = node;
+
+  if (window.TeachAnyHub && typeof TeachAnyHub.renderNodeCoursewareHtml === 'function') {
+    let inner = TeachAnyHub.renderNodeCoursewareHtml(node.id, {
+      nodeName: nodeTitle,
+      subject: node.subject || '',
+      grade: node.grade || 0,
+      treePath: nodeTreePath,
+      showMountButton: true,
+      showEmptyHint: true,
+    });
     if (keywordHits.length > 0) {
-      keywordHits.forEach(h => {
-        if (!allCourses.some(c => c.id === h.id)) allCourses.push(h);
-      });
+      const directIds = new Set((TeachAnyHub.getAllCoursesForNode(node.id) || []).map(c => c.id));
+      const extraHits = keywordHits.filter(h => !directIds.has(h.id));
+      if (extraHits.length > 0) {
+        inner += `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(148,163,184,0.25);font-size:12px;color:var(--dim);">🔎 相关推荐课件：</div>`;
+        extraHits.forEach(c => {
+          const u = c.source_url || c.url || (c.path ? `./${c.path}/index.html` : '');
+          if (!u) return;
+          inner += `<div class="ta-hub-row" style="margin-top:4px;"><a class="ta-hub-row-link" href="${escapePBLHtml(u)}" target="_blank" rel="noopener noreferrer"><span>📚</span><span class="ta-hub-row-title">${escapePBLHtml(c.name || c.id)}</span></a>${TeachAnyHub.renderLikeButtonHtml(c.id, c.likes)}</div>`;
+        });
+      }
     }
-    if (allCourses.length > 0) {
-      // 用户知识库（托管在用户自己的资料库里，只有外链）单独成区，
-      // 不混进本地课件列表，避免打乱原有的展示与顺序。
-      const localCourses = allCourses.filter(c => !c.is_external);
-      const libraryCourses = allCourses.filter(c => c.is_external);
-      let inner = '';
-      if (localCourses.length > 0) {
-        inner += `<h4>📖 已有课件</h4>` +
-          localCourses.map(c => {
-            const sourceIcon = { official: '📋', community_registry: '🔖', community_shared: '🌐', user: '📂' }[c.source] || '📚';
-            const courseUrl = c.url || (c.path ? `./${c.path}/index.html` : '');
-            return courseUrl ? `<a href="${courseUrl}" target="_blank" rel="noopener noreferrer" style="display:block;padding:6px 12px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.08);">${sourceIcon} ${c.name || c.id}</a>` : '';
-          }).join('');
-      }
-      if (libraryCourses.length > 0) {
-        inner += `<h4 style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(148,163,184,0.25);">🔗 用户知识库（用户自己托管）</h4>` +
-          libraryCourses.map(c => {
-            const u = String(c.source_url || c.url || '').trim();
-            if (!/^https?:\/\//i.test(u)) return '';
-            return `<a href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;padding:6px 12px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.06);border:1px dashed rgba(148,163,184,0.3);">🔗 ${c.name || c.id} ↗</a>`;
-          }).join('');
-      }
-      coursewareHtml = inner ? `<div class="prereq-list">${inner}</div>` : '';
-    } else if (node.courses && node.courses.length) {
+    coursewareHtml = `<div class="prereq-list">${inner}</div>`;
+  } else if (hasCourseware && node.courses && node.courses.length) {
       coursewareHtml = `<div class="prereq-list"><h4>📖 已有课件</h4>` +
         node.courses.map(cid => {
           const isStr = typeof cid === 'string';
@@ -2832,7 +2827,6 @@ function onPBLNodeClick(node) {
           if (!url && isStr) url = cid.startsWith('examples/') || cid.startsWith('community/') ? `/teachany-courseware/${cid}/index.html` : `/teachany-courseware/community/${cid}/index.html`;
           return `<a href="${url}" target="_blank" style="display:block;padding:6px 12px;margin:3px 0;font-size:13px;color:var(--text);text-decoration:none;background:rgba(148,163,184,0.08);">📋 ${isStr ? cid.split('/').pop() : cid}</a>`;
         }).join('') + `</div>`;
-    }
   }
 
   // 课标内容
@@ -2844,9 +2838,6 @@ function onPBLNodeClick(node) {
       ${points.map(p => `<div style="margin:4px 0;padding:4px 6px;background:rgba(148,163,184,0.05);color:var(--dim);line-height:1.5;">${p}</div>`).join('')}
     </div>`;
   }
-
-  const nodeTitle = (window.KnowledgeNodeDisplay && KnowledgeNodeDisplay.resolveNodeDisplayName(node)) || node.display_name || node.name;
-  const nodeEnSub = (window.KnowledgeNodeDisplay && KnowledgeNodeDisplay.resolveNodeEnglishSubtitle(node)) || '';
 
   content.innerHTML = `
     <h3>${escapePBLHtml(nodeTitle)}</h3>
@@ -2920,7 +2911,21 @@ function onPBLNodeClick(node) {
 
 function closeNodeDetail() {
   document.getElementById('nodeDetailPanel').classList.remove('open');
+  window._pblActiveDetailNode = null;
 }
+
+window.addEventListener('teachany:course-mounted', () => {
+  const p = document.getElementById('nodeDetailPanel');
+  if (window._pblActiveDetailNode && p && p.classList.contains('open')) {
+    showNodeDetail(window._pblActiveDetailNode);
+  }
+});
+window.addEventListener('teachany:likes-updated', () => {
+  const p = document.getElementById('nodeDetailPanel');
+  if (window._pblActiveDetailNode && p && p.classList.contains('open')) {
+    showNodeDetail(window._pblActiveDetailNode);
+  }
+});
 
 // generateCourseware / TeachAnyMakeCourse 见 assets/scripts/teachany-make-course.js
 
