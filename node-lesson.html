@@ -147,7 +147,7 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   <p class="foot">课件内容由 TeachAny 本地课标与知识层素材驱动（data/course-materials、data/kp）· 不改动权威知识树 · © 2026 TeachAny Contributors</p>
 </div>
 
-<script src="./scripts/courseware-hub.js?v=20270101-mount-like"></script>
+<script src="./scripts/courseware-hub.js?v=20270101-mount-like" async></script>
 <script>
 (function () {
   "use strict";
@@ -158,6 +158,19 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   var P = null;          // 当前课件素材包
   var state = null;      // 学习进度
   var activeTab = 0;
+  var settled = false;   // 课件已渲染 / 已给出明确错误
+  var phase = "启动";
+  var LESSON_SOURCES = [
+    "./data/lessons/",
+    "https://teachany-courseware.pages.dev/data/lessons/",
+    "https://raw.githubusercontent.com/weponusa/teachany-courseware/gh-pages/data/lessons/"
+  ];
+
+  function setPhase(s) {
+    phase = s;
+    var el = document.querySelector("#app .loading");
+    if (el) el.textContent = "正在加载互动精讲课… · " + s;
+  }
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -170,11 +183,30 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   function saveProgress() {
     try { var all = readProgress(); all[nodeId] = state; localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch (e) {}
   }
-  function loadJson(url) {
-    return fetch(url, { cache: "default" }).then(function (r) {
+  function loadJson(url, timeoutMs) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs || 12000);
+    var opts = { cache: "default" };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
       if (!r.ok) throw new Error("HTTP " + r.status + " · " + url);
       return r.json();
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
     });
+  }
+
+  /** 主源超时/失败时自动换备用源，避免页面永远停在 loading */
+  async function loadLessonFile(rel) {
+    var lastErr = null;
+    for (var i = 0; i < LESSON_SOURCES.length; i++) {
+      setPhase((i ? "备用源 " + i + " · " : "") + rel);
+      try { return await loadJson(LESSON_SOURCES[i] + rel, 12000); }
+      catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error("无法读取 " + rel);
   }
   function countDone() {
     var n = 0;
@@ -402,6 +434,47 @@ details.syllabus p{margin-top:9px;line-height:1.8}
     paintProgress();
   }
 
+  /* ── 兜底：任何原因卡住都要给出可操作的提示，而不是无限 loading ── */
+  function builtinCourseId() {
+    var id = (P && P.id) || nodeId;
+    var hub = window.TeachAnyHub;
+    return hub && typeof hub.getBuiltinCourseId === "function" ? hub.getBuiltinCourseId(id) : ("builtin-" + id);
+  }
+
+  function mountLikeButton() {
+    var slot = document.getElementById("likeSlot");
+    if (!slot || slot.dataset.ready === "1") return;
+    var hub = window.TeachAnyHub;
+    if (!hub || typeof hub.renderLikeButtonHtml !== "function") return;
+    slot.innerHTML = hub.renderLikeButtonHtml(builtinCourseId(), 0);
+    slot.dataset.ready = "1";
+    if (typeof hub.init === "function") hub.init().catch(function () {});
+  }
+  window.addEventListener("teachany:hub-ready", mountLikeButton);
+
+  function showFatal(msg) {
+    if (settled) return;
+    settled = true;
+    app.innerHTML = '<div class="error"><b>没能加载这份互动精讲课</b><br>' + esc(msg) +
+      '<div class="hint" style="margin-top:10px;color:#fecaca">阶段：' + esc(phase) +
+      ' · 节点：' + esc(nodeId || "（未指定）") + '</div>' +
+      '<div class="row"><button type="button" class="btn" id="retryBtn">重试加载</button>' +
+      '<a class="btn ghost" href="./knowledge-map.html">回全科知识图谱</a></div></div>';
+    var rb = document.getElementById("retryBtn");
+    if (rb) rb.onclick = function () { location.reload(); };
+  }
+  window.addEventListener("error", function (ev) {
+    showFatal("页面脚本异常：" + (ev && ev.message ? ev.message : "未知错误"));
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    showFatal("加载未完成：" + String((ev && ev.reason && ev.reason.message) || (ev && ev.reason) || "未知原因"));
+  });
+  setTimeout(function () {
+    if (!settled && app.querySelector(".loading")) {
+      showFatal("加载超过 15 秒仍无响应，可能是当前网络到课件素材源较慢。请点「重试加载」或稍后再试。");
+    }
+  }, 15000);
+
   /* ── 事件绑定（委托到 app） ── */
   function bindEvents() {
     app.addEventListener("click", function (e) {
@@ -556,10 +629,6 @@ details.syllabus p{margin-top:9px;line-height:1.8}
     document.title = (P.name || id) + " · 互动精讲课 · TeachAny";
     document.getElementById("navPath").href = "path.html?node=" + encodeURIComponent(id);
 
-    var hub = window.TeachAnyHub;
-    var builtinId = hub && typeof hub.getBuiltinCourseId === "function" ? hub.getBuiltinCourseId(id) : ("builtin-" + id);
-    var likeHtml = hub && typeof hub.renderLikeButtonHtml === "function" ? hub.renderLikeButtonHtml(builtinId, 0) : "";
-
     var html = '<div class="hero"><span class="kicker">INTERACTIVE LESSON · 互动精讲课</span>' +
       '<h2 class="title">' + esc(P.name || id) + '</h2>' +
       (P.name_en && P.name_en !== P.name ? '<div class="sub-en">' + esc(P.name_en) + '</div>' : '') +
@@ -586,35 +655,35 @@ details.syllabus p{margin-top:9px;line-height:1.8}
     }).join('');
     html += extrasHtml();
     html += '<div class="actions"><div class="label">这节课的六个环节都来自本节点专属素材。觉得有用可以点 💗 评分；你也可以挂载自己制作的版本，和大家一起按评分排序。</div>' +
-      likeHtml +
+      '<span id="likeSlot"></span>' +
       '<button type="button" class="ta-mount-link-btn" style="width:auto;margin:0;padding:8px 16px"' +
       ' data-ta-mount-node="' + esc(id) + '" data-ta-mount-name="' + esc(P.name || id) + '"' +
       ' data-ta-mount-subject="' + esc(P.subject || '') + '" data-ta-mount-grade="' + esc(P.grade || 0) + '"' +
       '>🔗 上传链接挂载自制课件</button></div>';
 
     app.innerHTML = html;
+    settled = true;
     TABS.forEach(function (_, i) { renderPanel(i); });
     bindEvents();
     paintProgress();
-    if (hub && typeof hub.init === "function") hub.init().catch(function () {});
-  }
-
-  function fail(msg) {
-    app.innerHTML = '<div class="error"><b>没能加载这份互动精讲课</b><br>' + esc(msg) +
-      '<br><br><a href="./knowledge-map.html" style="color:#60a5fa">← 回全科知识图谱</a></div>';
+    mountLikeButton();
+    setTimeout(mountLikeButton, 500);
   }
 
   (async function () {
-    if (!nodeId) { fail("缺少 node 参数，请从知识图谱节点进入。"); return; }
+    if (!nodeId) { showFatal("缺少 node 参数，请从知识图谱节点进入。"); return; }
     try {
-      var idx = await loadJson("./data/lessons/index.json");
+      setPhase("读取课件索引");
+      var idx = await loadLessonFile("index.json");
       var meta = (idx.nodes || {})[nodeId];
-      if (!meta) { fail("节点 <code>" + esc(nodeId) + "</code> 暂无课件素材。"); return; }
-      if (!/^s\d{2}$/.test(meta.s || "")) { fail("素材分片编号异常。"); return; }
-      var packs = await loadJson("./data/lessons/" + meta.s + ".json");
-      if (!packs[nodeId]) { fail("素材分片里找不到该节点。"); return; }
+      if (!meta) { showFatal("节点 " + nodeId + " 暂无课件素材。"); return; }
+      if (!/^s\d{2,3}$/.test(meta.s || "")) { showFatal("素材分片编号异常。"); return; }
+      setPhase("读取素材分片 " + meta.s);
+      var packs = await loadLessonFile(meta.s + ".json");
+      if (!packs[nodeId]) { showFatal("素材分片里找不到该节点。"); return; }
+      setPhase("渲染课件");
       render(packs[nodeId]);
-    } catch (e) { fail(e && e.message ? e.message : String(e)); }
+    } catch (e) { showFatal(e && e.message ? e.message : String(e)); }
   })();
 })();
 </script>
