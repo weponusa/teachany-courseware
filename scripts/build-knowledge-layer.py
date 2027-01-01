@@ -163,6 +163,7 @@ def main() -> int:
                     "status": n.get("status") or "active",
                     "textbook_chapter": n.get("textbook_chapter") or "",
                     "textbook_semester": n.get("textbook_semester") or "",
+                    "required_experiment": bool(n.get("required_experiment")),
                     "excerpt_ids": list(n.get("excerpt_ids") or []),
                     "tags": list(n.get("tags") or []),
                     "prerequisites": list(n.get("prerequisites") or []),
@@ -375,6 +376,8 @@ def main() -> int:
             "next_steps": n["next_steps"], "related_nodes": n["related_nodes"],
             "key_concepts": n["key_concepts"], "difficulty": n["difficulty"],
             "courses": n["courses"], "status": n["status"],
+            "textbook_chapter": n.get("textbook_chapter") or "",
+            "required_experiment": bool(n.get("required_experiment")),
         })
     outputs[D / "nodes-metadata.json"] = {
         "version": "2.0", "generated_at": now(),
