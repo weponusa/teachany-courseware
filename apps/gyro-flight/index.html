@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>六轴飞行 IMU FLIGHT · ESP32-C5-Touch-LCD-3.5</title>
+<style>
+:root{
+  --bg:#070d1c; --bg2:#0c1530; --panel:#101c3a; --line:#20345c;
+  --cyan:#39e6ff; --pink:#ff5ec4; --amber:#ffb454; --green:#5ce6a8;
+  --txt:#e8f2ff; --dim:#8ea6cc; --red:#ff5f6d;
+  --shadow:0 18px 48px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 700px at 20% -10%,#15275a 0%,var(--bg) 60%);color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+.hide{display:none !important}
+
+/* ---------- header ---------- */
+header{height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--line);
+  background:rgba(8,15,34,.86);backdrop-filter:blur(12px)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.06em;font-size:16px}
+.logo .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--cyan),#3c6bff);
+  display:grid;place-items:center;color:#04122a;font-size:17px;font-weight:900;box-shadow:0 0 18px rgba(57,230,255,.4)}
+.logo small{display:block;font-weight:500;font-size:10px;color:var(--dim);letter-spacing:.02em}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(16,28,58,.8);font-size:12px;color:var(--dim);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#54688c;box-shadow:0 0 0 3px rgba(84,104,140,.18)}
+.dot.live{background:var(--green);box-shadow:0 0 0 3px rgba(92,230,168,.18),0 0 12px var(--green)}
+.dot.wait{background:var(--amber);box-shadow:0 0 0 3px rgba(255,180,84,.18)}
+.dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(255,95,109,.18)}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--txt);border-radius:9px;padding:8px 13px;font-size:13px;
+  transition:.18s;white-space:nowrap}
+.btn:hover{border-color:var(--cyan);color:var(--cyan);transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(135deg,var(--cyan),#4384ff);color:#04122a;border:0;font-weight:800;
+  box-shadow:0 6px 22px rgba(57,230,255,.28)}
+.btn.primary:hover{color:#04122a;filter:brightness(1.1)}
+.btn.warn{background:linear-gradient(135deg,var(--amber),var(--pink));color:#241020;border:0;font-weight:700}
+.btn.sm{padding:5px 9px;font-size:12px;border-radius:7px}
+
+/* ---------- layout ---------- */
+main{display:grid;grid-template-columns:minmax(0,1fr) 326px;height:calc(100% - 58px)}
+#stage{position:relative;min-width:0;overflow:hidden;background:#040916}
+canvas#game{display:block;width:100%;height:100%}
+#hud{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
+.hud-tl{position:absolute;left:20px;top:18px;display:flex;flex-direction:column;gap:6px}
+.hud-score{font-size:34px;font-weight:900;letter-spacing:.02em;text-shadow:0 0 22px rgba(57,230,255,.55)}
+.hud-sub{font-size:12px;color:var(--dim);letter-spacing:.08em}
+.hud-tr{position:absolute;right:20px;top:18px;text-align:right;display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--dim)}
+.hud-tr b{color:var(--txt);font-size:15px}
+.hud-bl{position:absolute;left:20px;bottom:18px;display:flex;gap:7px;align-items:center}
+.shield{width:15px;height:15px;border-radius:3px;transform:rotate(45deg);background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+.shield.off{background:#243657;box-shadow:none}
+.hud-hint{position:absolute;right:20px;bottom:18px;font-size:11px;color:var(--dim);letter-spacing:.06em}
+#flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 65%,transparent 20%,rgba(255,60,90,.55));transition:opacity .18s}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,9,22,.78);backdrop-filter:blur(7px);z-index:5}
+.card{width:min(560px,90%);background:linear-gradient(160deg,#132347,#0a1430);border:1px solid var(--line);
+  border-radius:18px;padding:28px;box-shadow:var(--shadow);text-align:center}
+.card h1{margin:0 0 6px;font-size:30px;letter-spacing:.04em}
+.card h1 span{color:var(--cyan)}
+.card p{color:var(--dim);font-size:13px;line-height:1.75;margin:8px 0 18px}
+.badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:20px}
+.badges span{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:11px;color:var(--dim)}
+.big-score{font-size:56px;font-weight:900;color:var(--cyan);text-shadow:0 0 30px rgba(57,230,255,.5);margin:6px 0}
+
+/* ---------- side panel ---------- */
+aside{border-left:1px solid var(--line);background:rgba(10,18,40,.92);overflow-y:auto;padding:14px;scrollbar-width:thin}
+.sec{border:1px solid var(--line);border-radius:12px;background:rgba(16,28,58,.55);padding:12px;margin-bottom:12px}
+.sec h3{margin:0 0 10px;font-size:12px;letter-spacing:.12em;color:var(--cyan);display:flex;align-items:center;gap:7px}
+.sec h3:before{content:"";width:3px;height:12px;border-radius:2px;background:var(--cyan)}
+label.f{display:block;font-size:11px;color:var(--dim);margin:9px 0 5px}
+input[type=text],select{width:100%;background:#0a1430;border:1px solid var(--line);color:var(--txt);
+  border-radius:8px;padding:8px 9px;font-size:12px;outline:none}
+input[type=text]:focus,select:focus{border-color:var(--cyan)}
+.row{display:flex;gap:7px;align-items:center;margin-top:9px}
+.row>*{flex:1}
+.tip{font-size:11px;color:var(--dim);line-height:1.6;margin-top:8px}
+.tip code{color:var(--amber);font-size:11px;background:#0a1430;padding:1px 5px;border-radius:4px}
+.slider{display:grid;grid-template-columns:62px 1fr 42px;align-items:center;gap:8px;font-size:11px;color:var(--dim);margin:8px 0}
+.slider input[type=range]{width:100%;accent-color:var(--cyan)}
+.slider output{text-align:right;color:var(--txt);font-variant-numeric:tabular-nums}
+.chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin-top:8px}
+.chk input{accent-color:var(--cyan)}
+.imugrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.imu{background:#0a1430;border:1px solid #1b2c50;border-radius:7px;padding:6px 8px}
+.imu .k{font-size:10px;color:var(--dim);letter-spacing:.08em}
+.imu .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.bar{height:3px;background:#1b2c50;border-radius:2px;margin-top:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:50%;background:var(--cyan);transform-origin:left center}
+#horizon{height:96px;border:1px solid var(--line);border-radius:10px;background:#081226;overflow:hidden;position:relative}
+#horizon .world{position:absolute;left:-50%;top:-50%;width:200%;height:200%;transform-origin:50% 50%}
+#horizon .sky,#horizon .ground{position:absolute;left:0;width:100%;height:50%}
+#horizon .sky{background:linear-gradient(#1b4f8c,#12315e);top:0}
+#horizon .ground{background:linear-gradient(#6b4526,#3a2a1c);top:50%}
+#horizon .line{position:absolute;left:0;right:0;top:50%;height:2px;background:var(--amber);opacity:.9}
+#horizon .cross{position:absolute;left:50%;top:50%;width:34px;height:12px;transform:translate(-50%,-50%);
+  border-left:3px solid var(--cyan);border-right:3px solid var(--cyan);border-top:2px solid var(--cyan)}
+#log{font-size:11px;line-height:1.7;color:var(--dim);max-height:98px;overflow:hidden}
+#log div{border-bottom:1px dashed #1b2c50;padding:2px 0}
+#log b{color:var(--cyan);font-weight:600}
+#log .e{color:var(--red)}
+
+/* ---------- built-in pad ---------- */
+#pad{width:118px;height:118px;border-radius:50%;border:1px solid var(--line);background:radial-gradient(circle,#132347,#081226);
+  position:relative;margin:8px auto 2px;touch-action:none;cursor:grab}
+#pad:active{cursor:grabbing}
+#pad .crossx,#pad .crossy{position:absolute;background:#1b2c50}
+#pad .crossx{left:8%;right:8%;top:50%;height:1px}
+#pad .crossy{top:8%;bottom:8%;left:50%;width:1px}
+#nub{position:absolute;width:28px;height:28px;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%);
+  background:var(--cyan);box-shadow:0 0 16px var(--cyan)}
+
+/* ---------- help drawer ---------- */
+#help{position:fixed;inset:0;z-index:30;background:rgba(3,7,18,.7);backdrop-filter:blur(4px);display:flex;justify-content:flex-end}
+#help .drawer{width:min(720px,100%);height:100%;overflow-y:auto;background:#0b1430;border-left:1px solid var(--line);
+  padding:24px 28px 60px;box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+.dhead{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.dhead h2{margin:0;font-size:20px}
+.dhead .spacer{flex:1}
+.figure{background:#081226;border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
+.figure svg{display:block;width:100%;height:auto}
+.cap{font-size:11px;color:var(--dim);margin-top:8px;line-height:1.6}
+h4.stit{font-size:14px;color:var(--cyan);margin:26px 0 8px;letter-spacing:.04em}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px;background:#0e1a38}
+.step .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--cyan);color:#04122a;font-weight:900;font-size:12px}
+.step b{display:block;margin:9px 0 5px;font-size:13px}
+.step p{margin:0;font-size:11px;color:var(--dim);line-height:1.65}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;line-height:1.6}
+th{background:#132347;color:var(--cyan);font-weight:600}
+td code{color:var(--amber)}
+details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:9px;background:#0e1a38}
+summary{cursor:pointer;font-size:12px;color:var(--txt)}
+details p{font-size:11px;color:var(--dim);line-height:1.75;margin:9px 0 0}
+
+/* ---------- toast ---------- */
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#toast div{background:#132347;border:1px solid var(--cyan);border-radius:999px;padding:8px 16px;font-size:12px;box-shadow:var(--shadow)}
+
+/* ---------- controller mode ---------- */
+body.controller{overflow:auto;background:radial-gradient(700px 500px at 50% 0%,#173467,#070d1c 70%)}
+body.controller header{height:52px}
+body.controller main{display:block;height:auto}
+#ctl{max-width:560px;margin:22px auto 40px;padding:0 16px}
+#ctl .board{width:220px;height:300px;margin:16px auto;border-radius:20px;position:relative;
+  background:linear-gradient(150deg,#1d3b78,#0a1734);border:6px solid #2a4376;box-shadow:0 24px 60px rgba(0,0,0,.6),inset 0 0 40px rgba(57,230,255,.12);
+  touch-action:none;cursor:grab;transition:transform .05s linear}
+#ctl .board:active{cursor:grabbing}
+#ctl .screen{position:absolute;inset:14px;border-radius:10px;background:radial-gradient(circle at 50% 40%,#0e3a66,#061022);
+  border:1px solid #31558c;display:grid;place-items:center;text-align:center;padding:12px}
+#ctl .screen b{display:block;font-size:15px;color:var(--cyan);letter-spacing:.1em}
+#ctl .screen small{display:block;font-size:10px;color:var(--dim);margin-top:10px;line-height:1.7}
+#ctl .axis{position:absolute;font-size:10px;color:var(--amber)}
+#ctl .ctlgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:14px}
+#ctl .kv{background:#0d1a38;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+#ctl .kv .k{font-size:10px;color:var(--dim)}
+#ctl .kv .v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--cyan)}
+#ctl .status{text-align:center;font-size:12px;color:var(--dim);margin-top:14px;line-height:1.8}
+@media(max-width:900px){
+  main{grid-template-columns:1fr;height:auto}
+  #stage{height:62vh}
+  aside{border-left:0;border-top:1px solid var(--line);max-height:none}
+  body{overflow:auto}
+  .steps{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="mark">✈</div><div>六轴飞行 IMU FLIGHT<small>ESP32-C5-Touch-LCD-3.5 · QMI8658</small></div></div>
+  <div class="spacer"></div>
+  <div class="pill" id="connPill"><i class="dot" id="connDot"></i><span id="connText">未连接 · 键盘/手柄模式</span></div>
+  <button class="btn sm" id="btnCal">校准归零</button>
+  <button class="btn sm" id="btnCtl">打开控制工具</button>
+  <button class="btn sm" id="btnHelp">连接图示 / 说明</button>
+  <button class="btn sm" id="btnSound">音效 关</button>
+</header>
+
+<main>
+  <section id="stage">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div class="hud-tl"><div class="hud-score" id="hScore">0</div><div class="hud-sub" id="hCombo">COMBO ×1 · DIST 0 m</div></div>
+      <div class="hud-tr"><div><b id="hSpeed">0</b> km/h</div><div><b id="hTime">00:00</b></div><div id="hRing">下一光环 --</div></div>
+      <div class="hud-bl" id="hShields"></div>
+      <div class="hud-hint" id="hHint">倾斜开发板 → 左右 / 上下移动 · 穿过光环得分</div>
+    </div>
+    <div id="flash"></div>
+    <div class="overlay" id="ovStart"><div class="card">
+      <h1>六轴<span>飞行</span></h1>
+      <p>把 ESP32-C5-Touch-LCD-3.5 当作方向盘：<b>倾斜多少，飞机就到对应位置</b>，放平自动回中，不会一直漂。起飞前 0.7 秒自动把当前姿势归零，不用手动校准。</p>
+      <div class="badges"><span>方向盘式操控 · 自动归零</span><span>光环辅助 + 简单难度</span><span>串口桥 8765 自动连</span></div>
+      <button class="btn primary" id="btnStart" style="font-size:15px;padding:11px 30px">开始飞行</button>
+      <p style="margin:14px 0 0">没有开发板在手边？点 <b>打开控制工具</b> 用模拟摇杆试玩，或直接用键盘方向键 / WASD。</p>
+    </div></div>
+    <div class="overlay hide" id="ovOver"><div class="card">
+      <h1>飞行结束</h1><div class="big-score" id="oScore">0</div>
+      <p id="oStat">穿过 0 个光环 · 飞行 0 m</p>
+      <button class="btn primary" id="btnAgain" style="font-size:15px;padding:11px 30px">再飞一次</button>
+    </div></div>
+    <div class="overlay hide" id="ovDir"><div class="card">
+      <h1>方向<span>标定</span></h1>
+      <div class="badges"><span>倾两次 · 选两次 · 两端同步</span></div>
+      <p id="dirStep">保持板子平放，点「开始」。</p>
+      <div class="tip" id="dirReadout">等待数据…</div>
+      <div class="row" style="justify-content:center;margin-top:12px" id="dirBtns"></div>
+      <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="btnDirCancel">取消</button></div>
+    </div></div>
+  </section>
+
+  <aside>
+    <div class="sec">
+      <h3>控制工具 / 数据来源</h3>
+      <label class="f" for="srcSel">选择通道</label>
+      <select id="srcSel">
+        <option value="local">同浏览器「控制工具」窗口 (BroadcastChannel)</option>
+        <option value="ws">板子 WebSocket (ws://IP:81/ws)</option>
+        <option value="http">板子 HTTP JSON (http://IP/imu)</option>
+        <option value="serial">USB 串口 CSV (Web Serial)</option>
+        <option value="device">本机设备方向 (DeviceOrientation)</option>
+        <option value="keyboard">键盘 / 鼠标 / 内置手柄（测试）</option>
+      </select>
+      <label class="f" for="srcUrl" id="urlLabel">地址 / WebSocket 或 HTTP URL</label>
+      <input type="text" id="srcUrl" value="ws://127.0.0.1:8765/ws" spellcheck="false">
+      <div class="row"><button class="btn primary" id="btnConn">连接</button><button class="btn" id="btnDisc">断开</button></div>
+      <div class="tip" id="srcTip">同浏览器通道：点右上角「打开控制工具」，用弹出的摇杆窗口控制；也可点下方内置手柄拖动。</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="btnCtl2">打开模拟控制工具窗口</button></div>
+    </div>
+
+    <div class="sec">
+      <h3>操控逻辑（可随时切换）</h3>
+      <label class="f" for="modeSel">倾斜板子 = 什么</label>
+      <select id="modeSel">
+        <option value="position">方向盘 · 倾斜=位置（推荐 · 松手自动回中）</option>
+        <option value="attitude">体感 · 倾斜=视角（画面随板子倾斜）</option>
+        <option value="velocity">速度 · 倾斜=速度（旧版逻辑）</option>
+      </select>
+      <div class="tip" id="modeTip">倾斜多少，飞机就到对应位置；放平自动回中，不会一直漂。像转方向盘，不需要记「积了多少速度」。</div>
+      <label class="f" for="diffSel">难度</label>
+      <select id="diffSel"><option value="easy">简单（5 格护盾 · 慢速 · 光环更大更近）</option><option value="normal">标准（3 格护盾 · 原难度）</option></select>
+      <div class="slider" id="rowRecenter"><span>回中速度</span><input type="range" id="rgRecenter" min="0.2" max="2" step="0.1" value="0.9"><output id="oRecenter">0.9</output></div>
+      <label class="chk"><input type="checkbox" id="ckAutoZero" checked> 起飞自动归零（前 0.7 秒取中立位）</label>
+      <label class="chk"><input type="checkbox" id="ckAssist" checked> 光环辅助（方向箭头 + 轻微吸附）</label>
+      <label class="chk"><input type="checkbox" id="ckInvY"> 反转上下方向</label>
+    </div>
+
+    <div class="sec" id="dirSec">
+      <h3>方向（觉得反了点这里）</h3>
+      <div class="figure" style="margin:0 0 10px">
+        <svg viewBox="0 0 320 92" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+          <defs><marker id="dar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#39e6ff"/></marker></defs>
+          <g transform="translate(16,26) rotate(14)"><rect width="66" height="42" rx="6" fill="#1d3b78" stroke="#4b74bd"/><rect x="5" y="5" width="56" height="32" rx="3" fill="#08203e"/></g>
+          <text x="49" y="84" fill="#8ea6cc" font-size="9" text-anchor="middle">右边压低</text>
+          <path d="M96 46 H150" stroke="#39e6ff" stroke-width="2" marker-end="url(#dar)"/>
+          <text x="123" y="36" fill="#8ea6cc" font-size="9" text-anchor="middle">飞机往哪边？</text>
+          <g transform="translate(214,46) rotate(10)">
+            <polygon points="0,-22 8,-3 22,10 8,7 0,12 -8,7 -22,10 -8,-3" fill="#4e8fd8"/>
+            <polygon points="0,-14 3,-4 -3,-4" fill="#39e6ff"/>
+            <rect x="-17" y="8" width="5" height="2" fill="#ff5ec4"/><rect x="12" y="8" width="5" height="2" fill="#ff5ec4"/>
+          </g>
+          <text x="214" y="84" fill="#39e6ff" font-size="9" text-anchor="middle">你说了算 · 标定后两端同步</text>
+        </svg>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="btnFlipX">左右 ↔ 正常</button>
+        <button class="btn sm" id="btnFlipY">上下 ↕ 正常</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn primary sm" id="btnDirCal">自动标定方向（倾两次）</button></div>
+      <div class="tip" id="dirTip">点「自动标定」，跟着提示把板子倾两次并选期望方向；结果会同时发给板子，屏幕上的小飞机一起改。</div>
+      <div class="tip" id="dirLive" style="font-family:monospace">等待六轴数据…</div>
+    </div>
+
+    <div class="sec">
+      <h3>内置手柄（免硬件验证）</h3>
+      <div id="pad"><i class="crossx"></i><i class="crossy"></i><div id="nub"></div></div>
+      <div class="tip" style="text-align:center">拖动手柄 = 倾斜开发板；松手自动回中</div>
+    </div>
+
+    <div class="sec">
+      <h3>实时六轴数据</h3>
+      <div class="imugrid" id="imugrid"></div>
+      <div id="horizon" style="margin-top:10px"><div class="world"><div class="sky"></div><div class="ground"></div><div class="line"></div></div><div class="cross"></div></div>
+      <div class="tip">姿态仪：横滚 roll 控制左右，俯仰 pitch 控制升降。倾斜超过死区才响应。</div>
+      <div class="slider"><span>灵敏度</span><input type="range" id="rgSens" min="0.3" max="2.5" step="0.1" value="1.2"><output id="oSens">1.2</output></div>
+      <div class="slider"><span>死区 °</span><input type="range" id="rgDead" min="0" max="12" step="1" value="3"><output id="oDead">3</output></div>
+      <div class="slider"><span>角度范围 °</span><input type="range" id="rgRange" min="10" max="60" step="2" value="28"><output id="oRange">28</output></div>
+      <div class="slider"><span>跟随速度</span><input type="range" id="rgSmooth" min="0.05" max="1" step="0.05" value="0.35"><output id="oSmooth">0.35</output></div>
+      <label class="chk"><input type="checkbox" id="ckInv"> 反转左右方向</label>
+    </div>
+
+    <div class="sec"><h3>状态日志</h3><div id="log"></div></div>
+  </aside>
+</main>
+
+<!-- ============ help drawer with diagrams ============ -->
+<div id="help" class="hide"><div class="drawer">
+  <div class="dhead"><h2>连接图示与操作说明</h2><div class="spacer"></div><button class="btn sm" id="btnHelpClose">关闭 ✕</button></div>
+
+  <h4 class="stit">① 数据是怎么流动的</h4>
+  <div class="figure">
+    <svg viewBox="0 0 680 190" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+      <defs><marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 z" fill="#39e6ff"/></marker>
+      <linearGradient id="bd" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1d3b78"/><stop offset="1" stop-color="#0a1734"/></linearGradient></defs>
+      <rect x="12" y="30" width="148" height="118" rx="14" fill="url(#bd)" stroke="#31558c"/>
+      <rect x="30" y="46" width="112" height="72" rx="7" fill="#08203e" stroke="#31558c"/>
+      <text x="86" y="76" fill="#39e6ff" font-size="12" text-anchor="middle">QMI8658</text>
+      <text x="86" y="94" fill="#8ea6cc" font-size="10" text-anchor="middle">六轴 IMU</text>
+      <text x="86" y="138" fill="#e8f2ff" font-size="11" text-anchor="middle">ESP32-C5-Touch-LCD-3.5</text>
+      <text x="86" y="172" fill="#8ea6cc" font-size="10" text-anchor="middle">倾斜 / 转动开发板</text>
+      <path d="M170 88 H246" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar)"/>
+      <text x="208" y="78" fill="#8ea6cc" font-size="10" text-anchor="middle">六轴数值</text>
+      <rect x="254" y="46" width="130" height="86" rx="14" fill="#132347" stroke="#31558c"/>
+      <text x="319" y="78" fill="#e8f2ff" font-size="12" text-anchor="middle">控制工具</text>
+      <text x="319" y="98" fill="#8ea6cc" font-size="10" text-anchor="middle">打包成 JSON / CSV</text>
+      <text x="319" y="116" fill="#ffb454" font-size="10" text-anchor="middle">每 20~100 ms 一帧</text>
+      <path d="M392 88 H468" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar)"/>
+      <g fill="none" stroke="#39e6ff" stroke-width="2" opacity=".85"><path d="M414 74 a18 18 0 0 1 24 0"/><path d="M408 64 a28 28 0 0 1 36 0"/></g>
+      <text x="430" y="126" fill="#8ea6cc" font-size="10" text-anchor="middle">Wi-Fi / USB 串口</text>
+      <rect x="476" y="30" width="190" height="118" rx="14" fill="#0e1a38" stroke="#31558c"/>
+      <text x="571" y="62" fill="#39e6ff" font-size="12" text-anchor="middle">浏览器里的飞行游戏</text>
+      <path d="M571 104 l-26 24 h18 l-8 18 30 -28 h-18 l12 -14 z" fill="#ff5ec4"/>
+      <text x="571" y="172" fill="#8ea6cc" font-size="10" text-anchor="middle">姿态 → 飞机左右 / 升降</text>
+    </svg>
+    <div class="cap">板子上的六轴传感器不直接连网页：中间的「控制工具」负责把 6 个数值送出来。游戏页已经把常见送法全部做成可选通道，选一个填上地址即可。</div>
+  </div>
+
+  <h4 class="stit">当前这台设备的实际接法（已连通）</h4>
+  <div class="figure">
+    <svg viewBox="0 0 680 160" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+      <defs><marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 z" fill="#5ce6a8"/></marker></defs>
+      <rect x="14" y="28" width="150" height="96" rx="12" fill="#132347" stroke="#31558c"/>
+      <text x="89" y="58" fill="#39e6ff" font-size="12" text-anchor="middle">ESP32-C5-Touch-LCD-3.5</text>
+      <text x="89" y="80" fill="#8ea6cc" font-size="10" text-anchor="middle">QMI8658 六轴</text>
+      <text x="89" y="102" fill="#ffb454" font-size="10" text-anchor="middle">20 Hz 读数 / 屏幕同显</text>
+      <path d="M170 76 H250" stroke="#5ce6a8" stroke-width="2.5" marker-end="url(#ar3)"/>
+      <text x="210" y="66" fill="#8ea6cc" font-size="10" text-anchor="middle">USB-C 数据线</text>
+      <text x="210" y="96" fill="#8ea6cc" font-size="9" text-anchor="middle">/dev/cu.usbmodem21401</text>
+      <rect x="258" y="28" width="158" height="96" rx="12" fill="#0e1a38" stroke="#31558c"/>
+      <text x="337" y="56" fill="#5ce6a8" font-size="12" text-anchor="middle">serial_bridge.py</text>
+      <text x="337" y="78" fill="#8ea6cc" font-size="10" text-anchor="middle">只读 imu accel 行</text>
+      <text x="337" y="100" fill="#ffb454" font-size="10" text-anchor="middle">127.0.0.1:8765</text>
+      <path d="M424 76 H500" stroke="#5ce6a8" stroke-width="2.5" marker-end="url(#ar3)"/>
+      <text x="462" y="66" fill="#8ea6cc" font-size="10" text-anchor="middle">ws://…/ws</text>
+      <rect x="508" y="28" width="158" height="96" rx="12" fill="#132347" stroke="#31558c"/>
+      <text x="587" y="58" fill="#39e6ff" font-size="12" text-anchor="middle">游戏页面</text>
+      <text x="587" y="80" fill="#8ea6cc" font-size="10" text-anchor="middle">自动连上，无需点授权</text>
+      <text x="587" y="102" fill="#8ea6cc" font-size="10" text-anchor="middle">20 Hz 实时跟手</text>
+      <text x="340" y="148" fill="#8ea6cc" font-size="10" text-anchor="middle">启动命令：python3 apps/gyro-flight/serial_bridge.py　·　打开 http://127.0.0.1:8765/</text>
+    </svg>
+    <div class="cap">桥服务只在本机 127.0.0.1 监听，不对外暴露；拔插 USB 会自动重连串口。页面由它托管时会自动选择 WebSocket 通道并连接，不用手动点「连接」。</div>
+  </div>
+
+  <h4 class="stit">② 六轴轴向与体感对照</h4>
+  <div class="figure">
+    <svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+      <defs><marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 z" fill="#ffb454"/></marker></defs>
+      <g transform="translate(88,105)">
+        <g transform="rotate(-16)">
+          <rect x="-72" y="-52" width="144" height="104" rx="12" fill="#1d3b78" stroke="#4b74bd" stroke-width="2"/>
+          <rect x="-58" y="-40" width="116" height="80" rx="6" fill="#08203e" stroke="#31558c"/>
+          <text x="0" y="6" fill="#39e6ff" font-size="11" text-anchor="middle">3.5" 触摸屏</text>
+        </g>
+        <path d="M0 0 L88 -34" stroke="#ff5f6d" stroke-width="2.5" marker-end="url(#ar2)"/><text x="94" y="-34" fill="#ff5f6d" font-size="12">X 加速度 ax</text>
+        <path d="M0 0 L-16 -96" stroke="#5ce6a8" stroke-width="2.5" marker-end="url(#ar2)"/><text x="-20" y="-108" fill="#5ce6a8" font-size="12">Y 加速度 ay</text>
+        <path d="M0 0 L58 56" stroke="#ffb454" stroke-width="2.5" marker-end="url(#ar2)"/><text x="64" y="66" fill="#ffb454" font-size="12">Z 加速度 az ≈ 1 g（平放朝上）</text>
+      </g>
+      <rect x="372" y="24" width="292" height="160" rx="12" fill="#0e1a38" stroke="#31558c"/>
+      <text x="390" y="48" fill="#39e6ff" font-size="12">倾斜动作 → 飞机动作</text>
+      <path d="M392 68 h252" stroke="#20345c"/>
+      <text x="392" y="92" fill="#e8f2ff" font-size="12">向左倾（roll）</text><text x="560" y="92" fill="#5ce6a8" font-size="12">← 左移</text>
+      <text x="392" y="120" fill="#e8f2ff" font-size="12">向右倾（roll）</text><text x="560" y="120" fill="#5ce6a8" font-size="12">右移 →</text>
+      <text x="392" y="148" fill="#e8f2ff" font-size="12">前倾 / 后仰（pitch）</text><text x="552" y="148" fill="#5ce6a8" font-size="12">↓ / ↑</text>
+      <text x="392" y="174" fill="#8ea6cc" font-size="10">快速甩动（gx / gy 大）= 短暂冲刺</text>
+    </svg>
+    <div class="cap">加速度计给出稳定的倾斜角，角速度计（gx/gy/gz，单位 °/s）让甩动更跟手。两者互补，长时间玩不会漂移。</div>
+  </div>
+
+  <h4 class="stit">③ 三步开飞</h4>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><b>连上 / 打开页面</b><p>USB 线接好，运行 <code>serial_bridge.py</code> 后打开 <code>http://127.0.0.1:8765/</code>，游戏会自动连。也可直接选「USB 串口」点连接并授权串口。</p></div>
+    <div class="step"><span class="n">2</span><b>拿好姿势，直接起飞</b><p>起飞后前 0.7 秒自动取当前姿势为中立位，不用点校准；想换基准随时点右上角「校准归零」。右侧可调回中速度与灵敏度。</p></div>
+    <div class="step"><span class="n">3</span><b>倾斜穿环</b><p>飞机跟着倾斜到对应位置，青色箭头指向下一个光环，接近时还有轻微吸附。简单难度 5 格护盾、光环更大更近。</p></div>
+  </div>
+
+  <h4 class="stit">④ 三种操控逻辑怎么选</h4>
+  <div class="figure">
+    <svg viewBox="0 0 680 220" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+      <defs><marker id="ar4" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#39e6ff"/></marker></defs>
+      <g>
+        <rect x="8" y="10" width="212" height="196" rx="12" fill="#0e1a38" stroke="#39e6ff"/>
+        <text x="114" y="34" fill="#39e6ff" font-size="12" text-anchor="middle">方向盘 · 默认</text>
+        <g transform="translate(46,62) rotate(-14)"><rect width="52" height="34" rx="5" fill="#1d3b78" stroke="#4b74bd"/></g>
+        <text x="114" y="74" fill="#8ea6cc" font-size="10" text-anchor="middle">倾斜 20°</text>
+        <path d="M104 92 H150" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar4)"/>
+        <rect x="158" y="58" width="50" height="80" rx="6" fill="#081226" stroke="#31558c"/>
+        <path d="M183 118 l-6 12 h4 l-2 8 8 -12 h-5 l3 -8 z" fill="#ff5ec4"/>
+        <text x="114" y="160" fill="#e8f2ff" font-size="11" text-anchor="middle">倾斜角 → 飞机位置</text>
+        <text x="114" y="180" fill="#5ce6a8" font-size="10" text-anchor="middle">放平自动回中 · 不漂移</text>
+      </g>
+      <g>
+        <rect x="234" y="10" width="212" height="196" rx="12" fill="#0e1a38" stroke="#31558c"/>
+        <text x="340" y="34" fill="#e8f2ff" font-size="12" text-anchor="middle">体感 · 视角</text>
+        <g transform="translate(280,62) rotate(-14)"><rect width="52" height="34" rx="5" fill="#1d3b78" stroke="#4b74bd"/></g>
+        <path d="M334 92 H380" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar4)"/>
+        <g transform="rotate(-12 410 98)"><rect x="384" y="58" width="50" height="80" rx="6" fill="#081226" stroke="#31558c"/>
+        <path d="M409 118 l-6 12 h4 l-2 8 8 -12 h-5 l3 -8 z" fill="#ff5ec4"/></g>
+        <text x="340" y="160" fill="#e8f2ff" font-size="11" text-anchor="middle">画面随板子倾斜旋转</text>
+        <text x="340" y="180" fill="#8ea6cc" font-size="10" text-anchor="middle">位置控制不变 · 更沉浸</text>
+      </g>
+      <g>
+        <rect x="460" y="10" width="212" height="196" rx="12" fill="#0e1a38" stroke="#31558c"/>
+        <text x="566" y="34" fill="#e8f2ff" font-size="12" text-anchor="middle">速度 · 旧版</text>
+        <g transform="translate(506,62) rotate(-14)"><rect width="52" height="34" rx="5" fill="#1d3b78" stroke="#4b74bd"/></g>
+        <path d="M560 92 H606" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar4)"/>
+        <rect x="610" y="58" width="50" height="80" rx="6" fill="#081226" stroke="#31558c"/>
+        <path d="M635 118 l-6 12 h4 l-2 8 8 -12 h-5 l3 -8 z" fill="#ff5ec4"/>
+        <text x="566" y="160" fill="#e8f2ff" font-size="11" text-anchor="middle">倾斜角 → 飞行速度</text>
+        <text x="566" y="180" fill="#ffb454" font-size="10" text-anchor="middle">需反向补偿 · 易漂移</text>
+      </g>
+    </svg>
+    <div class="cap">右侧「操控逻辑」随时切换。默认方向盘模式把倾斜角映射为飞机的目标位置（弹簧跟随），松手回中；配合「起飞自动归零」「光环辅助」「简单难度」，新手拿起来就能玩。体感模式额外让画面跟着板子转；想要原来那种持续加速的手感可选速度模式。</div>
+  </div>
+
+  <h4 class="stit">⑤ 控制工具该发什么格式（任选其一）</h4>
+  <table>
+    <tr><th>形式</th><th>示例</th><th>对应通道</th></tr>
+    <tr><td>JSON 对象</td><td><code>{"ax":0.02,"ay":-0.31,"az":0.95,"gx":1.2,"gy":-8.4,"gz":0.3}</code></td><td>WebSocket / HTTP</td></tr>
+    <tr><td>六元数组</td><td><code>[0.02,-0.31,0.95,1.2,-8.4,0.3]</code></td><td>WebSocket / HTTP</td></tr>
+    <tr><td>串口 CSV 行</td><td><code>0.02,-0.31,0.95,1.2,-8.4,0.3</code></td><td>USB 串口 / WebSocket 文本</td></tr>
+    <tr><td>直接给姿态角</td><td><code>{"pitch":-6.5,"roll":14.2}</code></td><td>任意</td></tr>
+    <tr><td>官方示例风格</td><td><code>acc: 0.02 -0.31 0.95 gyro: 1.2 -8.4 0.3</code></td><td>串口 / WebSocket 文本</td></tr>
+    <tr><td>当前板子固件日志</td><td><code>[onboard_35] imu accel g -0.08 -0.03 0.99 |a| 1.00  gyro dps -1.9 0.7 -1.0</code></td><td>串口 / 桥转发</td></tr>
+  </table>
+  <div class="tip">字段名兼容 <code>ax/accX/acc_x/AccX</code>、<code>gx/gyroX/gyro_x/GyrX</code>、<code>pitch/roll</code> 等常见写法，也兼容嵌套 <code>{"imu":{...}}</code>。加速度单位自动识别 g、m/s²；角度单位按度处理。HTTP 通道需要板子响应带 <code>Access-Control-Allow-Origin: *</code>，WebSocket 与串口无此限制。</div>
+
+  <h4 class="stit">常见问题</h4>
+  <details><summary>方向不对 / 感觉飞机自己会跑？</summary><p>用右侧「方向」卡里的<b>自动标定方向</b>：按提示把板子右边压低、再上边压低，各选一次希望飞机往哪边走，程序会用真实姿态数据判断轴向（必要时连 roll/pitch 一起交换），并把结果存到浏览器、同时发给板子，屏幕上的小飞机跟着改。不想标定就直接点「左右 ↔」「上下 ↕」两个按钮，效果一样、即时生效。默认「方向盘」模式倾斜角 = 飞机位置，放平自动回中，不会自己漂移；回中太快太慢调「回中速度」；想要持续加速的手感切「速度」模式。</p></details>
+  <details><summary>连接上了但飞机不动？</summary><p>先看右侧「实时六轴数据」是否在跳动。有数值但飞机不动，多半是死区/角度范围设得太大，把「角度范围」调小或减小死区；数值方向反了就勾「反转左右方向」。若完全没数值，检查地址、端口号和板子与电脑是否在同一 Wi-Fi。</p></details>
+  <details><summary>串口 / 设备方向按钮点了没反应？</summary><p>Web Serial 与 DeviceOrientation 要求安全上下文（https 或 localhost）并需要 Chrome / Edge 授权，本地 <code>file://</code> 打开时部分浏览器会禁用。用同目录起一个静态服务（例如 <code>python3 -m http.server 8000</code>）后从 <code>http://localhost:8000</code> 打开即可。同浏览器通道和模拟手柄不受此限制。</p></details>
+  <details><summary>我的控制工具只发三轴加速度 / 只有串口打印怎么办？</summary><p>三轴加速度足够算 roll 与 pitch，游戏会自动用 <code>atan2</code> 求姿态；串口 CSV 每行 3 或 6 个数字都能识别，选「USB 串口 CSV」连接。若控制工具是网页且和游戏在同一浏览器打开，它会通过 BroadcastChannel 自动被识别。</p></details>
+  <details><summary>板子屏幕上的倾斜状态和飞机是同一份数据吗？</summary><p>是。板子现在跑 tilt_35 固件，每 50 ms 读一次 QMI8658，一边在 3.5 寸屏上画气泡水平仪、ROLL/PITCH 条与六轴数值，一边用完全相同的数值打印串口行。姿态角算法与网页端一致，屏幕显示的 ROLL/PITCH 就是飞机收到的控制量。游戏仍做低通插值与角速度短时外推，甩动更顺滑；rtc / 温湿度日志已被自动过滤。</p></details>
+  <details><summary>桥服务没启动 / 端口被占用怎么办？</summary><p>在终端运行 <code>python3 apps/gyro-flight/serial_bridge.py</code>，看到 <code>serial bridge: http://127.0.0.1:8765/</code> 即成功。打开 <code>http://127.0.0.1:8765/status</code> 可查看串口是否连通、收到多少帧、最近一行数据。端口冲突时用 <code>IMU_BRIDGE_PORT=8766 python3 serial_bridge.py</code>；串口名不是 usbmodem21401 时用 <code>IMU_SERIAL_DEV=/dev/cu.xxx</code> 指定。不走桥也可以选「USB 串口」通道直接读串口。</p></details>
+  <details><summary>没有硬件，想先看效果？</summary><p>点「打开控制工具」弹出模拟摇杆窗口，或拖右侧「内置手柄」，也可以直接用键盘方向键 / WASD。模拟摇杆输出的字段与真实板子完全一致，用来调试灵敏度很方便。</p></details>
+</div></div>
+
+<div id="toast"></div>
+
+<!-- ============ controller (same file, ?mode=controller) ============ -->
+<div id="ctl" class="hide">
+  <div class="sec" style="text-align:center">
+    <h3 style="justify-content:center">模拟控制工具 · 六轴摇杆</h3>
+    <p style="font-size:11px;color:var(--dim);line-height:1.8;margin:0">按住下面的「开发板」拖动 = 倾斜板子。<br>数据在同一个浏览器里广播给飞行游戏窗口。</p>
+    <div class="board" id="board"><div class="screen"><div><b>QMI8658</b><small>AX / AY / AZ（g）<br>GX / GY / GZ（°/s）<br>拖动这块板子试试</small></div></div></div>
+    <div class="row" style="max-width:320px;margin:12px auto"><button class="btn primary" id="ctlToggle">开始广播</button><button class="btn" id="ctlCenter">放平归零</button></div>
+    <div class="ctlgrid" id="ctlGrid"></div>
+    <div class="status" id="ctlStatus">广播已暂停 · 点「开始广播」后回到游戏窗口</div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const CONTROLLER = params.get('mode') === 'controller';
+const clamp = (v,a,b) => v<a?a:(v>b?b:v);
+const lerp = (a,b,t) => a+(b-a)*t;
+const now = () => performance.now();
+const G = 9.80665;
+
+/* =========================================================
+   IMU 数据解析：JSON / 数组 / CSV / key:value 文本 / 嵌套对象
+   ========================================================= */
+function num(v){
+  if(typeof v==='number' && isFinite(v)) return v;
+  if(typeof v==='string'){ const n=parseFloat(v); return isFinite(n)?n:null; }
+  return null;
+}
+function pick(o,names){
+  for(const n of names){ if(o && o[n]!==undefined){ const v=num(o[n]); if(v!==null) return v; } }
+  return null;
+}
+function clean(o){
+  const r={};
+  for(const k in o){ if(o[k]!==null && o[k]!==undefined && isFinite(o[k])) r[k]=o[k]; }
+  if(r.ax!==undefined && r.ay!==undefined && r.az!==undefined){
+    const m=Math.hypot(r.ax,r.ay,r.az);
+    if(m>2.5 && m<20){ r.ax/=G; r.ay/=G; r.az/=G; }      // m/s^2 -> g
+    else if(m>=20 && m<2000){ r.ax/=1000; r.ay/=1000; r.az/=1000; } // mg -> g
+  }
+  return r;
+}
+function attitudeFromAccel(o){
+  const ax=o.ax||0, ay=o.ay||0, az=(o.az===undefined?1:o.az);
+  return {
+    roll: Math.atan2(ay, Math.abs(az)<.05?.05:(az))*180/Math.PI,
+    pitch: Math.atan2(-ax, Math.hypot(ay,az))*180/Math.PI
+  };
+}
+function parseOnboard35(t){
+  // ESP32-C5 板子固件日志：
+  // [onboard_35] imu accel g -0.08 -0.03 0.99 |a| 1.00  gyro dps -1.9 0.7 -1.0
+  if(!/imu accel/i.test(t) || !/gyro dps/i.test(t)) return null;
+  try{
+    const parts=t.split(/accel\s*g/i); if(parts.length<2) return null;
+    const acc=parts[1].split(/\|a\|/)[0].trim().split(/\s+/);
+    const gyr=t.split(/gyro\s*dps/i)[1].trim().split(/\s+/);
+    const v=acc.concat(gyr).slice(0,6).map(Number);
+    if(v.length<6 || v.some(x=>!isFinite(x))) return null;
+    return clean({ax:v[0],ay:v[1],az:v[2],gx:v[3],gy:v[4],gz:v[5]});
+  }catch(e){ return null; }
+}
+function parseIMU(raw){
+  let d=raw;
+  if(typeof d==='string'){
+    const t=d.trim(); if(!t) return null;
+    const onboard=parseOnboard35(t); if(onboard) return onboard;
+    if(t[0]==='{'||t[0]==='['){ try{ d=JSON.parse(t); }catch(e){ return parseTextIMU(t); } }
+    else return parseTextIMU(t);
+  }
+  if(Array.isArray(d)){
+    if(d.length>=6) return clean({ax:num(d[0]),ay:num(d[1]),az:num(d[2]),gx:num(d[3]),gy:num(d[4]),gz:num(d[5])});
+    if(d.length>=3) return clean({ax:num(d[0]),ay:num(d[1]),az:num(d[2])});
+    if(d.length>=2) return clean({roll:num(d[0]),pitch:num(d[1])});
+    return null;
+  }
+  if(d && typeof d==='object'){
+    for(const k of ['imu','data','sensor','qmi8658','QMI8658']){
+      if(d[k]){ const inner=parseIMU(d[k]); if(inner) return inner; }
+    }
+    const o=clean({
+      ax:pick(d,['ax','accX','acc_x','AccX','accelX','aX','a0','x_acc']),
+      ay:pick(d,['ay','accY','acc_y','AccY','accelY','aY','a1','y_acc']),
+      az:pick(d,['az','accZ','acc_z','AccZ','accelZ','aZ','a2','z_acc']),
+      gx:pick(d,['gx','gyroX','gyro_x','GyrX','gX','g0','wx']),
+      gy:pick(d,['gy','gyroY','gyro_y','GyrY','gY','g1','wy']),
+      gz:pick(d,['gz','gyroZ','gyro_z','GyrZ','gZ','g2','wz']),
+      pitch:pick(d,['pitch','Pitch','p','tiltY','beta']),
+      roll:pick(d,['roll','Roll','r','tiltX','gamma']),
+      throttle:pick(d,['throttle','thrust','btn','button','pressed'])
+    });
+    if(o.ax!==undefined||o.gx!==undefined||o.pitch!==undefined||o.roll!==undefined) return o;
+  }
+  return null;
+}
+function parseTextIMU(t){
+  const kv={}; let found=false;
+  t.replace(/([A-Za-z_][A-Za-z0-9_]*)\s*[:=]\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/g,(m,k,v)=>{ kv[k.toLowerCase()]=parseFloat(v); found=true; return m; });
+  let candidate=null;
+  if(found){
+    const o=clean({
+      ax:kv.ax??kv.accx??kv.acc_x, ay:kv.ay??kv.accy??kv.acc_y, az:kv.az??kv.accz??kv.acc_z,
+      gx:kv.gx??kv.gyrox??kv.gyro_x, gy:kv.gy??kv.gyroy??kv.gyro_y, gz:kv.gz??kv.gyroz??kv.gyro_z,
+      pitch:kv.pitch, roll:kv.roll
+    });
+    if(Object.keys(o).length) candidate=o;
+  }
+  const nums=(t.match(/-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g)||[]).map(Number);
+  let byNums=null;
+  if(nums.length>=6) byNums=clean({ax:nums[0],ay:nums[1],az:nums[2],gx:nums[3],gy:nums[4],gz:nums[5]});
+  else if(nums.length>=3) byNums=clean({ax:nums[0],ay:nums[1],az:nums[2]});
+  else if(nums.length>=2) byNums=clean({roll:nums[0],pitch:nums[1]});
+  if(!candidate) return byNums;
+  if(!byNums) return candidate;
+  return Object.keys(byNums).length>Object.keys(candidate).length ? byNums : candidate;
+}
+
+function looksLikeIMU(t){
+  // 串口固件夹杂 rtc / 温湿度日志，只放行姿态关键词行、JSON 对象和纯数字数组/CSV
+  if(/imu accel|accel\s*g|gyro|\bpitch\b|\broll\b|\bax\b/i.test(t)) return true;
+  if(/^\s*\{[\s\S]*\}\s*$/.test(t)) return true;
+  return /^[\s\[]*[-+0-9.,eE\s\]]+$/.test(t);
+}
+
+/* =========================================================
+   共享状态
+   ========================================================= */
+const cfg={sens:1.2,dead:3,range:28,smooth:0.35,invert:false,invertY:false,swap:false,
+  mode:'position',recenter:0.9,autoZero:true,assist:true,difficulty:'easy'};
+const bias={pitch:0,roll:0};
+const imu={ax:0,ay:0,az:1,gx:0,gy:0,gz:0,pitch:0,roll:0};
+const filtered={pitch:0,roll:0};
+const target={pitch:0,roll:0,gx:0,gy:0};
+let lastFrameAt=0, frames=0, connState='idle', connLabel='未连接 · 键盘/手柄模式';
+const pad={active:false,x:0,y:0};
+const keys={};
+let sound=false, audioCtx=null;
+
+function toast(msg){ const d=document.createElement('div'); d.textContent=msg; $('#toast').appendChild(d); setTimeout(()=>d.remove(),2400); }
+function log(msg,kind){
+  const box=$('#log'); if(!box) return;
+  const d=document.createElement('div'); if(kind) d.className=kind;
+  const t=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  d.innerHTML='<b>'+t+'</b> '+msg;
+  box.prepend(d); while(box.children.length>7) box.lastChild.remove();
+}
+function setConn(state,label){
+  connState=state; connLabel=label;
+  const dot=$('#connDot'), text=$('#connText'); if(!dot) return;
+  dot.className='dot'+(state==='live'?' live':state==='wait'?' wait':state==='err'?' err':'');
+  text.textContent=label;
+}
+function beep(freq,dur,type,vol){
+  if(!sound) return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'sine'; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||.06,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+
+/* 统一入口：任何通道拿到数据都走这里 */
+function accept(raw){
+  const payload=(raw && typeof raw==='object' && raw.type==='imu-flight') ? (raw.imu||raw) : raw;
+  // 串口固件会夹杂 rtc / 温湿度日志，这类行不含姿态关键词，直接丢弃避免误解析
+  if(typeof payload==='string' && !looksLikeIMU(payload)) return;
+  const o=parseIMU(payload);
+  if(!o) return;
+  const a=attitudeFromAccel(o);
+  let pitch=(o.pitch!==undefined?o.pitch:a.pitch);
+  let roll=(o.roll!==undefined?o.roll:a.roll);
+  if(Math.abs(pitch)>120) pitch=a.pitch;
+  if(Math.abs(roll)>120) roll=a.roll;
+  // 角速度提供即时跟手度与甩动冲刺
+  const gx=o.gx||0, gy=o.gy||0;
+  filtered.pitch=lerp(filtered.pitch,pitch+clamp(gy*.012,-6,6),.55);
+  filtered.roll=lerp(filtered.roll,roll+clamp(gx*.012,-6,6),.55);
+  imu.ax=o.ax!==undefined?o.ax:0; imu.ay=o.ay!==undefined?o.ay:0; imu.az=o.az!==undefined?o.az:1;
+  imu.gx=gx; imu.gy=gy; imu.gz=o.gz||0;
+  target.pitch=filtered.pitch; target.roll=filtered.roll; target.gx=gx; target.gy=gy;
+  lastFrameAt=now(); frames++;
+  if(connState!=='live') setConn('live','控制工具已连接 · 数据流入');
+  if(CONTROLLER) return;
+  updateIMUView();
+  if($('#dirLive')) updateDirLive();
+}
+function calibrate(){
+  bias.pitch=target.pitch; bias.roll=target.roll;
+  toast('已归零：当前姿势为中立位'); log('校准归零完成（pitch '+bias.pitch.toFixed(1)+'°, roll '+bias.roll.toFixed(1)+'°）');
+  beep(660,.12,'sine');
+}
+
+/* =========================================================
+   通道实现
+   ========================================================= */
+const conn={type:'local',ws:null,timer:null,port:null,reader:null,bc:null,onOrientation:null,onMotion:null};
+function disconnect(){
+  if(conn.ws){ try{conn.ws.close();}catch(e){} conn.ws=null; }
+  if(conn.timer){ clearInterval(conn.timer); conn.timer=null; }
+  if(conn.bc){ try{conn.bc.close();}catch(e){} conn.bc=null; }
+  if(conn.onOrientation){ window.removeEventListener('deviceorientation',conn.onOrientation); conn.onOrientation=null; }
+  if(conn.onMotion){ window.removeEventListener('devicemotion',conn.onMotion); conn.onMotion=null; }
+  if(conn.reader){ try{conn.reader.cancel();}catch(e){} conn.reader=null; }
+  if(conn.port){ try{conn.port.close();}catch(e){} conn.port=null; }
+}
+function localChannel(){
+  conn.bc=new BroadcastChannel('imu-flight');
+  conn.bc.onmessage=e=>{ if(e.data && e.data.type==='imu-flight') accept(e.data.imu||e.data); };
+  setConn('wait','等待控制工具窗口广播数据');
+  log('已监听 BroadcastChannel: imu-flight');
+}
+function bindGlobalChannels(){
+  window.addEventListener('message',e=>{ if(e.data && e.data.type==='imu-flight') accept(e.data.imu||e.data); });
+  window.addEventListener('storage',e=>{
+    if(e.key==='imu-flight' && e.newValue){ try{ accept(JSON.parse(e.newValue)); }catch(err){} }
+  });
+}
+function wsChannel(url){
+  setConn('wait','正在连接 '+url);
+  const ws=new WebSocket(url); conn.ws=ws;
+  ws.onopen=()=>{ setConn('wait','WebSocket 已连接，等待六轴数据'); log('WebSocket 已连接'); toast('WebSocket 已连接'); };
+  ws.onmessage=e=>accept(e.data);
+  ws.onerror=()=>{ setConn('err','WebSocket 连接失败'); log('WebSocket 错误：检查地址 / 端口 / 同一 Wi-Fi','e'); };
+  ws.onclose=()=>{ if(conn.ws===ws){ conn.ws=null; setConn('err','WebSocket 已断开'); log('WebSocket 已断开','e'); } };
+}
+function httpChannel(url){
+  setConn('wait','轮询 '+url);
+  conn.timer=setInterval(()=>{
+    fetch(url,{cache:'no-store'}).then(r=>r.text()).then(t=>accept(t)).catch(()=>{
+      if(connState!=='err'){ setConn('err','HTTP 请求失败'); log('HTTP 失败：检查地址或板子 CORS 头','e'); }
+    });
+  },70);
+  log('HTTP 轮询 70ms（板子需返回 CORS 头）');
+}
+async function serialChannel(){
+  if(!('serial' in navigator)){ setConn('err','本浏览器不支持 Web Serial'); log('请用 Chrome / Edge，并从 localhost 或 https 打开','e'); return; }
+  try{
+    const port=await navigator.serial.requestPort(); await port.open({baudRate:115200});
+    conn.port=port; setConn('wait','串口已打开，等待 CSV 行'); log('串口 115200 已打开');
+    const dec=new TextDecoder(); let buf='';
+    while(port.readable){
+      const reader=port.readable.getReader(); conn.reader=reader;
+      try{
+        while(true){
+          const {value,done}=await reader.read(); if(done) break;
+          buf+=dec.decode(value,{stream:true});
+          const lines=buf.split(/[\r\n]+/); buf=lines.pop()||'';
+          for(const l of lines){ if(l.trim() && /imu accel|accel\s*g/i.test(l)) accept(l); }
+        }
+      }catch(e){ break; } finally{ reader.releaseLock(); conn.reader=null; }
+    }
+  }catch(e){ setConn('err','串口打开失败'); log('串口：'+e.message,'e'); }
+}
+function deviceChannel(){
+  const req=typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission;
+  const start=()=>{
+    conn.onOrientation=e=>{
+      if(e.beta===null||e.gamma===null) return;
+      accept({roll:e.gamma||0,pitch:clamp(e.beta||0,-90,90),ax:-(e.beta||0)/90,ay:(e.gamma||0)/90,az:1});
+    };
+    conn.onMotion=e=>{
+      const r=e.rotationRate; if(!r) return;
+      imu.gx=r.beta||0; imu.gy=r.gamma||0; imu.gz=r.alpha||0;
+      imu.boost=clamp((Math.abs(imu.gx)+Math.abs(imu.gy))/260,0,1);
+    };
+    window.addEventListener('deviceorientation',conn.onOrientation);
+    window.addEventListener('devicemotion',conn.onMotion);
+    setConn('wait','等待设备方向事件'); log('DeviceOrientation 已启用');
+  };
+  if(req){ DeviceOrientationEvent.requestPermission().then(p=>{ if(p==='granted') start(); else { setConn('err','未授权设备方向'); log('iOS 需要允许动作与方向访问','e'); } }).catch(e=>log('权限请求失败：'+e.message,'e')); }
+  else if('DeviceOrientationEvent' in window) start();
+  else { setConn('err','本设备无方向传感器'); log('DeviceOrientation 不可用','e'); }
+}
+function connect(){
+  disconnect();
+  const t=$('#srcSel').value; conn.type=t;
+  const url=$('#srcUrl').value.trim();
+  try{
+    if(t==='local') localChannel();
+    else if(t==='ws') wsChannel(url);
+    else if(t==='http') httpChannel(url);
+    else if(t==='serial') serialChannel();
+    else if(t==='device') deviceChannel();
+    else { setConn('live','键盘 / 鼠标 / 内置手柄'); log('本地测试模式'); }
+  }catch(e){ setConn('err','连接失败：'+e.message); log('连接异常：'+e.message,'e'); }
+  localStorage.setItem('imu-flight-src',t); localStorage.setItem('imu-flight-url',url);
+}
+function syncSrcTip(){
+  const t=$('#srcSel').value;
+  const tips={
+    local:'同浏览器通道：点右上角「打开控制工具」，用弹出的摇杆窗口控制；也可点下方内置手柄拖动。',
+    ws:'本机串口桥 ws://127.0.0.1:8765/ws 会自动连上；也可填板子自己的 ws://板子IP:81/ws（需同一 Wi-Fi）。',
+    http:'可填本机串口桥 http://127.0.0.1:8765/imu，或板子返回六轴 JSON 的地址（需 CORS 头）。',
+    serial:'点连接后选择 /dev/cu.usbmodem* 串口。当前板子跑 tilt_35：屏幕显示倾斜仪，同时 20 Hz 打印 [onboard_35] imu accel g ... gyro dps ...。需 Chrome/Edge + localhost 或 https。',
+    device:'用手机/平板浏览器打开本页可直接用设备陀螺仪；iOS 需点按钮授权方向访问。',
+    keyboard:'方向键 / WASD 控制飞机，也可拖动下方内置手柄；这一路不需要任何硬件。'
+  };
+  $('#srcTip').textContent=tips[t]||'';
+  $('#urlLabel').textContent=t==='ws'?'WebSocket URL':t==='http'?'HTTP JSON URL':'地址（此通道无需填写）';
+  $('#srcUrl').disabled=(t==='local'||t==='serial'||t==='device'||t==='keyboard');
+  if(t==='ws') $('#srcUrl').value=$('#srcUrl').value.startsWith('http')?'ws://192.168.1.88:81/ws':$('#srcUrl').value;
+  if(t==='http' && !$('#srcUrl').value.startsWith('http')) $('#srcUrl').value='http://192.168.1.88/imu';
+}
+
+/* =========================================================
+   实时数据面板
+   ========================================================= */
+const IMU_KEYS=['ax','ay','az','gx','gy','gz'];
+function buildIMUView(){
+  const g=$('#imugrid'); if(!g) return;
+  g.innerHTML=IMU_KEYS.map(k=>'<div class="imu" data-k="'+k+'"><div class="k">'+k.toUpperCase()+'</div><div class="v">0.00</div><div class="bar"><i></i></div></div>').join('');
+}
+function updateIMUView(){
+  for(const k of IMU_KEYS){
+    const el=document.querySelector('.imu[data-k="'+k+'"]'); if(!el) continue;
+    const v=imu[k]||0;
+    el.querySelector('.v').textContent=(v>=0?'+':'')+v.toFixed(k[0]==='g'?1:2);
+    const max=k[0]==='g'?200:1.5;
+    const w=clamp(Math.abs(v)/max*100,2,100);
+    const bar=el.querySelector('.bar i'); bar.style.width=w+'%';
+    bar.style.background=v<0?'var(--pink)':(k[0]==='g'?'var(--amber)':'var(--cyan)');
+  }
+  const h=$('#horizon'); if(h){
+    const roll=clamp(imu.roll,-60,60), pitch=clamp(imu.pitch,-45,45);
+    h.querySelector('.world').style.transform='rotate('+(-roll)+'deg) translateY('+(pitch*1.1)+'px)';
+  }
+}
+
+/* =========================================================
+   游戏
+   ========================================================= */
+const cv=$('#game'), ctx=cv?cv.getContext('2d'):null;
+let W=0,H=0,DPR=1;
+function resize(){
+  if(!cv) return;
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  const r=cv.getBoundingClientRect(); W=Math.max(320,r.width); H=Math.max(240,r.height);
+  cv.width=W*DPR; cv.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',resize);
+
+const F=560, ZMAX=3200, WORLD=900;
+const game={
+  running:false,over:false,t:0,last:0,score:0,combo:1,rings:0,shield:3,dist:0,speed:820,
+  ship:{x:0,y:0,vx:0,vy:0,roll:0}, objs:[], stars:[], shake:0, spawnZ:0, nearest:null
+};
+function rand(a,b){ return a+Math.random()*(b-a); }
+function shieldsMax(){ return cfg.difficulty==='easy'?5:3; }
+let zeroUntil=0; const zeroSum={p:0,r:0,n:0};
+function startAutoZero(){ zeroUntil=cfg.autoZero?now()+700:0; zeroSum.p=0; zeroSum.r=0; zeroSum.n=0; }
+function resetGame(){
+  game.t=0; game.score=0; game.combo=1; game.rings=0; game.shield=shieldsMax(); game.dist=0;
+  game.speed=cfg.difficulty==='easy'?650:820;
+  game.ship={x:0,y:0,vx:0,vy:0,roll:0}; game.objs=[]; game.stars=[]; game.shake=0; game.spawnZ=700; game.over=false;
+  for(let i=0;i<140;i++) game.stars.push({x:rand(-WORLD*1.6,WORLD*1.6),y:rand(-WORLD*1.2,WORLD*1.2),z:rand(60,ZMAX),r:rand(.6,2.1)});
+  for(let i=0;i<12;i++) spawn(i*300+700);
+  updateHUD();
+}
+function spawn(z){
+  const easy=cfg.difficulty==='easy';
+  const isRing=Math.random()<(easy?.78:.62);
+  // 简单模式：光环围绕飞机当前位置生成，避免每次都要大幅横移
+  const x=easy?clamp(game.ship.x+rand(-WORLD*.42,WORLD*.42),-WORLD*.72,WORLD*.72):rand(-WORLD*.72,WORLD*.72);
+  const y=easy?clamp(game.ship.y+rand(-WORLD*.34,WORLD*.34),-WORLD*.55,WORLD*.55):rand(-WORLD*.55,WORLD*.55);
+  game.objs.push({type:isRing?'ring':'rock',x,y,z,r:isRing?rand(easy?145:105,easy?185:140):rand(60,95),hit:false,spin:rand(0,6.28),seed:Math.random()});
+  if(!isRing && Math.random()<(easy?.18:.35)){
+    game.objs.push({type:'rock',x:clamp(x+rand(-300,300),-WORLD,WORLD),y:clamp(y+rand(-260,260),-WORLD*.8,WORLD*.8),z:z+rand(-60,60),r:rand(50,80),hit:false,spin:rand(0,6.28),seed:Math.random()});
+  }
+}
+function axisVal(v){
+  const a=Math.abs(v)-cfg.dead;
+  if(a<=0) return 0;
+  return Math.sign(v)*clamp(a/cfg.range,-1,1);
+}
+function updateAttitude(){
+  // 帧间用角速度做短时外推 + 低通插值，让姿态变化平滑（板子当前 20 Hz 输出）
+  const age=now()-lastFrameAt;
+  const k=clamp(1-age/600,0,1)*.055;
+  const predP=clamp(target.gy*k,-9,9), predR=clamp(target.gx*k,-9,9);
+  const follow=clamp(.10+cfg.smooth*.22,.06,.35);
+  imu.pitch=lerp(imu.pitch,target.pitch-bias.pitch+predP,follow);
+  imu.roll=lerp(imu.roll,target.roll-bias.roll+predR,follow);
+  imu.boost=clamp((Math.abs(target.gx)+Math.abs(target.gy))/260,0,1)*clamp(1-age/1200,0,1);
+}
+function controlInput(dt){
+  let roll=imu.roll, pitch=imu.pitch;
+  // 板子安装方向不同可能让 roll/pitch 互换：只作用于 IMU 姿态，不影响键盘/手柄
+  if(cfg.swap){ const t=roll; roll=pitch; pitch=t; }
+  // 键盘 / 鼠标 / 内置手柄作为叠加输入，走同一映射链路
+  if(keys.left) roll-=cfg.range*.85; if(keys.right) roll+=cfg.range*.85;
+  if(keys.up) pitch-=cfg.range*.85; if(keys.down) pitch+=cfg.range*.85;
+  if(pad.active){ roll+=pad.x*cfg.range; pitch+=pad.y*cfg.range; }
+  const rx=axisVal(roll)*(cfg.invert?-1:1), ry=axisVal(pitch)*(cfg.invertY?-1:1);
+  const alpha=clamp(cfg.smooth*dt*60,.02,1);
+  if(cfg.mode==='velocity'){
+    // 旧逻辑：倾斜 = 速度，需要反向补偿，容易漂移
+    const maxV=880*cfg.sens;
+    game.ship.vx=lerp(game.ship.vx,rx*maxV,alpha);
+    game.ship.vy=lerp(game.ship.vy,ry*maxV,alpha);
+  }else{
+    // 新逻辑：倾斜 = 目标位置（弹簧跟随），放平自动回中，不累积漂移
+    const amp=clamp(cfg.sens/1.2,.4,1.4);
+    const tx=rx*WORLD*.72*amp, ty=ry*WORLD*.6*amp;
+    const stiff=2.2+cfg.smooth*10;
+    const home=(Math.abs(rx)<.02 && Math.abs(ry)<.02)?cfg.recenter:1;
+    game.ship.vx=lerp(game.ship.vx,(tx-game.ship.x)*stiff*home,alpha);
+    game.ship.vy=lerp(game.ship.vy,(ty-game.ship.y)*stiff*home,alpha);
+  }
+  game.ship.x=clamp(game.ship.x+game.ship.vx*dt,-WORLD*.82,WORLD*.82);
+  game.ship.y=clamp(game.ship.y+game.ship.vy*dt,-WORLD*.68,WORLD*.68);
+  game.ship.roll=lerp(game.ship.roll,rx*22,alpha*.7);
+  // 光环辅助：接近时给一点点牵引，差不多对准就能穿过
+  if(cfg.assist && game.nearest && game.nearest.z<1000){
+    const n=game.nearest, k=clamp((1000-n.z)/1000,0,1)*.035;
+    game.ship.x=lerp(game.ship.x,n.x,k);
+    game.ship.y=lerp(game.ship.y,n.y,k);
+  }
+}
+function drawGuide(){
+  if(!cfg.assist || !game.running || !game.nearest) return;
+  const n=game.nearest, p=proj(n);
+  const cx=W/2, cy=H*.78, dx=p.x-cx, dy=p.y-cy;
+  if(Math.hypot(dx,dy)<40) return;
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(Math.atan2(dy,dx));
+  ctx.globalAlpha=clamp(.35+.65*(1-n.z/ZMAX),.35,1);
+  ctx.fillStyle='#39e6ff';
+  ctx.beginPath(); ctx.moveTo(48,0); ctx.lineTo(26,-9); ctx.lineTo(26,9); ctx.closePath(); ctx.fill();
+  ctx.restore(); ctx.globalAlpha=1;
+}
+function proj(o){
+  const s=F/(Math.max(o.z,20)+F);
+  return {s,x:W/2+(o.x-game.ship.x)*s,y:H*.5+(o.y-game.ship.y)*s};
+}
+function drawBackground(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#050b1c'); g.addColorStop(.52,'#0a1a3c'); g.addColorStop(1,'#04091a');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // 透视网格
+  const off=(game.dist*2)%300;
+  ctx.save(); ctx.translate(W/2-game.ship.x*.06,H*.5-game.ship.y*.06);
+  ctx.rotate(-game.ship.roll*Math.PI/180*.25);
+  ctx.strokeStyle='rgba(57,230,255,.10)'; ctx.lineWidth=1;
+  const horizon=H*.5;
+  for(let i=-6;i<=6;i++){
+    ctx.beginPath(); ctx.moveTo(i*150,-H); ctx.lineTo((i*150)*3.2,H*1.6); ctx.stroke();
+  }
+  for(let i=0;i<12;i++){
+    const z=120+i*300-off; const s=F/(z+F); const y=horizon+H*.36*s;
+    ctx.globalAlpha=clamp(s*1.3,.05,.55);
+    ctx.beginPath(); ctx.moveTo(-W,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.globalAlpha=1; ctx.restore();
+  // 星尘速度线
+  for(const st of game.stars){
+    const p=proj({x:st.x,y:st.y,z:st.z});
+    const p2=proj({x:st.x,y:st.y,z:st.z+70});
+    if(p.x<-40||p.x>W+40||p.y<-40||p.y>H+40) continue;
+    ctx.strokeStyle='rgba(160,215,255,'+clamp(p.s*1.4,.04,.7)+')';
+    ctx.lineWidth=clamp(st.r*p.s*2,.4,2.6);
+    ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+  }
+  // 中心光晕
+  const gl=ctx.createRadialGradient(W/2,H*.5,10,W/2,H*.5,Math.max(W,H)*.55);
+  gl.addColorStop(0,'rgba(52,120,255,.10)'); gl.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=gl; ctx.fillRect(0,0,W,H);
+}
+function drawObj(o){
+  const p=proj(o); if(o.z<25||o.z>ZMAX||p.s<.02) return;
+  const R=o.r*p.s;
+  if(p.x<-R*2||p.x>W+R*2||p.y<-R*2||p.y>H+R*2) return;
+  ctx.save(); ctx.translate(p.x,p.y);
+  const near=clamp(1-o.z/ZMAX,0,1);
+  if(o.type==='ring'){
+    ctx.shadowBlur=18*near+6; ctx.shadowColor='#39e6ff';
+    ctx.strokeStyle='rgba(57,230,255,'+(.4+near*.6)+')'; ctx.lineWidth=clamp(7*p.s,1.5,11);
+    ctx.beginPath(); ctx.arc(0,0,R,0,6.284); ctx.stroke();
+    ctx.shadowBlur=0; ctx.strokeStyle='rgba(255,94,196,'+(.25+near*.45)+')'; ctx.lineWidth=clamp(2.5*p.s,.8,3);
+    ctx.beginPath(); ctx.arc(0,0,R*.78,0,6.284); ctx.stroke();
+    if(near>.45){
+      ctx.fillStyle='rgba(57,230,255,.055)'; ctx.beginPath(); ctx.arc(0,0,R*.96,0,6.284); ctx.fill();
+    }
+    // 环上刻度
+    ctx.strokeStyle='rgba(232,242,255,.5)'; ctx.lineWidth=1.4;
+    for(let i=0;i<4;i++){ const a=o.spin+i*Math.PI/2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a)*R*.9,Math.sin(a)*R*.9); ctx.lineTo(Math.cos(a)*R*1.1,Math.sin(a)*R*1.1); ctx.stroke(); }
+  }else{
+    ctx.rotate(o.spin+game.t*.0004);
+    ctx.shadowBlur=16*near; ctx.shadowColor='#ff5f6d';
+    ctx.fillStyle='rgba(255,95,109,'+(.35+near*.5)+')';
+    ctx.beginPath();
+    for(let i=0;i<7;i++){
+      const a=i/7*6.284, rr=R*(.72+.38*Math.sin(o.seed*20+i*3.1));
+      const x=Math.cos(a)*rr,y=Math.sin(a)*rr;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur=0; ctx.strokeStyle='rgba(255,180,84,.8)'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.fillStyle='rgba(20,10,25,.55)'; ctx.beginPath(); ctx.arc(-R*.2,-R*.18,R*.2,0,6.284); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawShip(){
+  const s=game.ship;
+  ctx.save(); ctx.translate(W/2,H*.78+clamp(s.vy*.012,-14,14));
+  ctx.rotate(s.roll*Math.PI/180*.65);
+  const boost=imu.boost||0;
+  // 引擎尾焰
+  const fl=28+Math.sin(game.t*.03)*7+boost*26;
+  const fg=ctx.createLinearGradient(0,0,0,fl+34);
+  fg.addColorStop(0,'rgba(57,230,255,.95)'); fg.addColorStop(.5,'rgba(67,132,255,.55)'); fg.addColorStop(1,'rgba(255,94,196,0)');
+  ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(-12,14); ctx.lineTo(12,14); ctx.lineTo(5,34+fl); ctx.lineTo(-5,34+fl); ctx.closePath(); ctx.fill();
+  // 机身
+  ctx.shadowBlur=20; ctx.shadowColor='#39e6ff';
+  const bg=ctx.createLinearGradient(0,-36,0,24);
+  bg.addColorStop(0,'#dff8ff'); bg.addColorStop(.5,'#4e8fd8'); bg.addColorStop(1,'#12305c');
+  ctx.fillStyle=bg;
+  ctx.beginPath(); ctx.moveTo(0,-40); ctx.lineTo(13,-6); ctx.lineTo(40,18); ctx.lineTo(15,12);
+  ctx.lineTo(0,22); ctx.lineTo(-15,12); ctx.lineTo(-40,18); ctx.lineTo(-13,-6); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#39e6ff'; ctx.beginPath(); ctx.moveTo(0,-26); ctx.lineTo(6,-8); ctx.lineTo(-6,-8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='rgba(255,94,196,.9)'; ctx.fillRect(-30,14,9,4); ctx.fillRect(21,14,9,4);
+  ctx.restore();
+}
+function onHit(o){
+  const dx=Math.abs(o.x-game.ship.x), dy=Math.abs(o.y-game.ship.y);
+  const close=Math.hypot(dx,dy)<o.r+48;
+  if(o.type==='ring'){
+    if(close){
+      game.rings++; game.combo=Math.min(9,game.combo+ (game.combo<9?.25:0));
+      game.score+=Math.round(100*game.combo);
+      beep(520+game.combo*55,.16,'sine',.07);
+      log('穿过光环 +'+Math.round(100*game.combo));
+    }else game.combo=1;
+  }else if(close){
+    game.shield--; game.combo=1; game.shake=14; beep(120,.32,'sawtooth',.08);
+    const f=$('#flash'); f.style.opacity='.9'; setTimeout(()=>f.style.opacity='0',160);
+    log('撞上障碍，剩余护盾 '+game.shield,'e');
+    if(game.shield<=0) gameOver();
+  }
+  updateHUD();
+}
+function updateHUD(){
+  const set=(id,v)=>{ const e=$('#'+id); if(e) e.textContent=v; };
+  set('hScore',game.score.toLocaleString());
+  set('hCombo','COMBO ×'+game.combo.toFixed(1).replace('.0','')+' · DIST '+Math.round(game.dist)+' m');
+  set('hSpeed',Math.round(game.speed*.36));
+  const m=Math.floor(game.t/60), s=Math.floor(game.t%60);
+  set('hTime',String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'));
+  const sh=$('#hShields');
+  if(sh) sh.innerHTML=Array.from({length:shieldsMax()},(_,i)=>'<i class="shield'+(i<game.shield?'':' off')+'"></i>').join('');
+  const n=game.nearest;
+  if(!n) set('hRing','下一光环 --');
+  else{
+    const dx=n.x-game.ship.x, dy=n.y-game.ship.y;
+    const h=dx>70?'右':dx<-70?'左':'', v=dy>70?'下':dy<-70?'上':'';
+    set('hRing','光环 '+Math.round(n.z)+' m · '+(h||v?h+v:'正前方'));
+  }
+}
+function gameOver(){
+  game.over=true; game.running=false;
+  $('#oScore').textContent=game.score.toLocaleString();
+  $('#oStat').textContent='穿过 '+game.rings+' 个光环 · 飞行 '+Math.round(game.dist)+' m · 用时 '+Math.floor(game.t)+' s';
+  $('#ovOver').classList.remove('hide');
+  beep(90,.6,'sawtooth',.09);
+}
+let lastPanel=0;
+function tick(ts){
+  requestAnimationFrame(tick);
+  const dt=clamp((ts-game.last)/1000,0,.05); game.last=ts;
+  if(!ctx) return;
+  updateAttitude();
+  if(zeroUntil){
+    if(now()<zeroUntil){ zeroSum.p+=target.pitch; zeroSum.r+=target.roll; zeroSum.n++; }
+    else{
+      zeroUntil=0;
+      if(zeroSum.n>3){ bias.pitch=zeroSum.p/zeroSum.n; bias.roll=zeroSum.r/zeroSum.n;
+        toast('已自动归零 · 当前姿势为中立位'); log('起飞自动归零完成'); }
+    }
+  }
+  if(ts-lastPanel>200){ updateIMUView(); lastPanel=ts; }
+  if(game.running){
+    game.t+=dt;
+    const boost=(imu.boost||0)*180;
+    const base=cfg.difficulty==='easy'?650:820;
+    game.speed=Math.min(cfg.difficulty==='easy'?1200:1600,base+game.dist*.11+boost);
+    game.dist+=game.speed*dt/12;
+    controlInput(dt);
+    for(const st of game.stars){ st.z-=game.speed*dt; if(st.z<40){ st.z=ZMAX; st.x=rand(-WORLD*1.6,WORLD*1.6); st.y=rand(-WORLD*1.2,WORLD*1.2); } }
+    game.spawnZ-=game.speed*dt;
+    while(game.spawnZ<640){ spawn(ZMAX); game.spawnZ+=rand(430,680); }
+    for(let i=game.objs.length-1;i>=0;i--){
+      const o=game.objs[i]; o.z-=game.speed*dt;
+      if(o.z<=25){ onHit(o); game.objs.splice(i,1); }
+    }
+    game.nearest=game.objs.filter(o=>o.type==='ring').sort((a,b)=>a.z-b.z)[0]||null;
+    if(Math.floor(game.t*4)!==Math.floor((game.t-dt)*4)) updateHUD();
+  }
+  const tiltView=cfg.mode==='attitude';
+  if(tiltView){ ctx.save(); ctx.translate(W/2,H*.5); ctx.rotate(-clamp(imu.roll,-45,45)*Math.PI/180*.3); ctx.translate(-W/2,-H*.5); }
+  drawBackground();
+  if(game.shake>0){ ctx.save(); ctx.translate(rand(-game.shake,game.shake),rand(-game.shake,game.shake)); game.shake*=.85; }
+  const sorted=game.objs.slice().sort((a,b)=>b.z-a.z);
+  for(const o of sorted) drawObj(o);
+  if(game.shake>0) ctx.restore();
+  drawGuide();
+  drawShip();
+  if(tiltView) ctx.restore();
+  // 数据超时提示
+  if(connState==='live' && now()-lastFrameAt>1600) setConn('wait','已连接但暂无数据（检查控制工具）');
+}
+
+/* =========================================================
+   方向标定：读真实姿态数据推断轴向，网页与板端一起改
+   ========================================================= */
+const dirCal={base:null,right:null,front:null,wantX:1,wantY:1};
+function dirSample(ms){
+  return new Promise(res=>{
+    const v=[], t0=performance.now();
+    const tick=()=>{
+      v.push({roll:imu.roll,pitch:imu.pitch,ax:imu.ax,ay:imu.ay});
+      if(performance.now()-t0<ms) requestAnimationFrame(tick); else res(v);
+    };
+    tick();
+  });
+}
+function dirAvg(v,k){ return v.reduce((s,o)=>s+o[k],0)/Math.max(v.length,1); }
+function syncDirUI(){
+  $('#ckInv').checked=cfg.invert; $('#ckInvY').checked=cfg.invertY;
+  $('#btnFlipX').textContent='左右 '+(cfg.invert?'↔ 已反转':'↔ 正常');
+  $('#btnFlipY').textContent='上下 '+(cfg.invertY?'↕ 已反转':'↕ 正常');
+  $('#dirTip').textContent=cfg.swap
+    ? '已按板子的安装方向交换 roll / pitch，并同步到板子屏幕。仍觉得反就点上面两个按钮。'
+    : '点「自动标定」，跟着提示把板子倾两次并选期望方向；结果会同时发给板子，屏幕上的小飞机一起改。';
+}
+function pushDirToBoard(){
+  if(location.port!=='8765' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+  const x=cfg.invert?-1:1, y=cfg.invertY?-1:1, sw=cfg.swap?1:0;
+  fetch('/dir?x='+x+'&y='+y+'&swap='+sw).then(r=>r.json()).then(o=>{
+    if(o.ok) log('板端方向已同步：X'+x+' Y'+y+(sw?' · 轴交换':''));
+    else log('板端方向同步失败：'+(o.error||'桥服务未支持'),'e');
+  }).catch(()=>log('板端方向同步跳过（桥服务不可用）','e'));
+}
+function saveDir(){
+  localStorage.setItem('imu-flight-inv',cfg.invert?'1':'0');
+  localStorage.setItem('imu-flight-invy',cfg.invertY?'1':'0');
+  localStorage.setItem('imu-flight-swap',cfg.swap?'1':'0');
+  syncDirUI(); pushDirToBoard();
+}
+function dirShowStep(text,btns){
+  $('#dirStep').textContent=text;
+  const box=$('#dirBtns'); box.innerHTML='';
+  for(const [label,fn,primary] of btns){
+    const b=document.createElement('button');
+    b.className='btn'+(primary?' primary':'')+' sm'; b.textContent=label;
+    b.addEventListener('click',fn); box.appendChild(b);
+  }
+}
+function dirReadout(){
+  const f=n=>(n>=0?'+':'')+n.toFixed(2);
+  $('#dirReadout').textContent='实时：ax '+f(imu.ax)+'  ay '+f(imu.ay)
+    +'  →  roll '+imu.roll.toFixed(1)+'°  pitch '+imu.pitch.toFixed(1)+'°';
+}
+async function dirCollect(key,ms){
+  dirShowStep('正在读数，保持不动…',[]);
+  const v=await dirSample(ms); dirCal[key]=v; dirReadout();
+}
+function dirFinish(){
+  const dr=dirAvg(dirCal.right,'roll')-dirAvg(dirCal.base,'roll');
+  const dp=dirAvg(dirCal.right,'pitch')-dirAvg(dirCal.base,'pitch');
+  const fr=dirAvg(dirCal.front,'roll')-dirAvg(dirCal.base,'roll');
+  const fp=dirAvg(dirCal.front,'pitch')-dirAvg(dirCal.base,'pitch');
+  const noSwap=Math.abs(dr)+Math.abs(fp), sw=Math.abs(dp)+Math.abs(fr);
+  cfg.swap=sw>noSwap;
+  const xRaw=cfg.swap?dp:dr, yRaw=cfg.swap?fr:fp;
+  if(Math.abs(xRaw)<1.2 || Math.abs(yRaw)<1.2){
+    dirShowStep('倾角变化太小，没测出来。请把板子明显倾斜（约 20°）再试一次。',
+      [['重新标定',dirBegin,true]]);
+    return;
+  }
+  cfg.invert=Math.sign(xRaw)*dirCal.wantX<0;
+  cfg.invertY=Math.sign(yRaw)*dirCal.wantY<0;
+  saveDir();
+  $('#ovDir').classList.add('hide');
+  const s='方向标定完成：'+(cfg.swap?'交换 roll/pitch · ':'')+(cfg.invert?'左右反转':'左右正常')
+    +' · '+(cfg.invertY?'上下反转':'上下正常');
+  toast(s); log(s+'（实测 Δroll '+dr.toFixed(1)+'/'+fr.toFixed(1)+'°, Δpitch '+dp.toFixed(1)+'/'+fp.toFixed(1)+'°）');
+}
+function dirBegin(){
+  $('#ovDir').classList.remove('hide');
+  dirShowStep('① 保持板子平放、别动，点「开始」取中立位。',[['开始',async()=>{
+    await dirCollect('base',700);
+    dirShowStep('② 把板子【右边压低】（向右侧倾），保持住，再点「已倾好」。',[['已倾好',async()=>{
+      await dirCollect('right',1000);
+      dirShowStep('刚才这个动作，你希望游戏里的飞机往哪边走？',[
+        ['往右',()=>{ dirCal.wantX=1; dirAskFront(); },true],
+        ['往左',()=>{ dirCal.wantX=-1; dirAskFront(); }]
+      ]);
+    },true]]);
+  },true]]);
+  dirReadout();
+  dirCal.timer=setInterval(dirReadout,200);
+  const cancel=$('#btnDirCancel');
+  cancel.onclick=()=>{ clearInterval(dirCal.timer); $('#ovDir').classList.add('hide'); };
+}
+function dirAskFront(){
+  dirShowStep('③ 把板子【上边／远端压低】（向前倾），保持住，再点「已倾好」。',[['已倾好',async()=>{
+    await dirCollect('front',1000);
+    dirShowStep('刚才这个动作，你希望游戏里的飞机往哪边走？',[
+      ['往上',()=>{ dirCal.wantY=-1; clearInterval(dirCal.timer); dirFinish(); },true],
+      ['往下',()=>{ dirCal.wantY=1; clearInterval(dirCal.timer); dirFinish(); }]
+    ]);
+  },true]]);
+}
+function updateDirLive(){
+  let roll=imu.roll, pitch=imu.pitch;
+  if(cfg.swap){ const t=roll; roll=pitch; pitch=t; }
+  const rx=axisVal(roll)*(cfg.invert?-1:1), ry=axisVal(pitch)*(cfg.invertY?-1:1);
+  const f=n=>(n>=0?'+':'')+n.toFixed(2);
+  $('#dirLive').textContent='ax '+f(imu.ax)+' ay '+f(imu.ay)+' → roll '+roll.toFixed(0)
+    +'° pitch '+pitch.toFixed(0)+'° → '+(rx>0?'右':rx<0?'左':'中')+' / '+(ry>0?'下':ry<0?'上':'中');
+}
+
+/* =========================================================
+   UI 绑定
+   ========================================================= */
+function bindUI(){
+  buildIMUView(); updateIMUView(); resize();
+  const savedMode=localStorage.getItem('imu-flight-mode'), savedDiff=localStorage.getItem('imu-flight-diff');
+  if(['position','attitude','velocity'].includes(savedMode)) cfg.mode=savedMode;
+  if(['easy','normal'].includes(savedDiff)) cfg.difficulty=savedDiff;
+  $('#modeSel').value=cfg.mode; $('#diffSel').value=cfg.difficulty;
+  cfg.invert=localStorage.getItem('imu-flight-inv')==='1';
+  cfg.invertY=localStorage.getItem('imu-flight-invy')==='1';
+  cfg.swap=localStorage.getItem('imu-flight-swap')==='1';
+  syncDirUI(); pushDirToBoard();
+  $('#ckAutoZero').checked=cfg.autoZero; $('#ckAssist').checked=cfg.assist;
+  function syncModeTip(){
+    const tips={
+      position:'倾斜多少，飞机就到对应位置；放平自动回中，不会一直漂。像转方向盘，不需要记「积了多少速度」。',
+      attitude:'在位置控制之上，整个画面跟着板子倾斜旋转，沉浸感更强；同样松手回中。',
+      velocity:'旧版逻辑：倾斜 = 速度，飞机持续加速直到反向补偿，容易积累漂移。'
+    };
+    $('#modeTip').textContent=tips[cfg.mode]||'';
+    $('#rowRecenter').style.display=cfg.mode==='velocity'?'none':'';
+  }
+  syncModeTip();
+  const bridged=(location.port==='8765' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname));
+  const savedT=localStorage.getItem('imu-flight-src'), savedU=localStorage.getItem('imu-flight-url');
+  if(bridged){ $('#srcSel').value='ws'; $('#srcUrl').value='ws://'+location.host+'/ws'; }
+  else { if(savedT) $('#srcSel').value=savedT; else $('#srcSel').value='serial'; if(savedU) $('#srcUrl').value=savedU; }
+  syncSrcTip();
+  $('#srcSel').addEventListener('change',syncSrcTip);
+  $('#btnConn').addEventListener('click',connect);
+  $('#btnDisc').addEventListener('click',()=>{ disconnect(); setConn('idle','已断开 · 键盘/手柄模式'); log('已断开控制工具'); });
+  $('#btnCal').addEventListener('click',calibrate);
+  $('#btnHelp').addEventListener('click',()=>$('#help').classList.remove('hide'));
+  $('#btnHelpClose').addEventListener('click',()=>$('#help').classList.add('hide'));
+  $('#help').addEventListener('click',e=>{ if(e.target.id==='help') $('#help').classList.add('hide'); });
+  $('#btnSound').addEventListener('click',()=>{ sound=!sound; $('#btnSound').textContent='音效 '+(sound?'开':'关'); if(sound) beep(660,.1); });
+  const openCtl=()=>{
+    if(conn.type==='local' && !conn.bc) connect();
+    const u=location.pathname+'?mode=controller';
+    const w=window.open(u,'imu-flight-controller','width=560,height=820');
+    if(!w){ toast('弹窗被拦截：请允许弹出窗口，或直接用内置手柄'); return; }
+    toast('已打开模拟控制工具窗口');
+  };
+  $('#btnCtl').addEventListener('click',openCtl);
+  $('#btnCtl2').addEventListener('click',openCtl);
+  const startFlight=()=>{
+    $('#ovStart').classList.add('hide'); $('#ovOver').classList.add('hide');
+    resetGame(); startAutoZero(); game.running=true; game.last=performance.now();
+    if(conn.type==='local' && !conn.bc) connect();
+    if(conn.type==='keyboard') setConn('live','键盘 / 鼠标 / 内置手柄');
+    log('起飞！'+($('#modeSel').selectedOptions[0].text.split('（')[0])+' · 穿过青色光环，躲开红色障碍');
+  };
+  $('#btnStart').addEventListener('click',startFlight);
+  $('#btnAgain').addEventListener('click',startFlight);
+  const sliders=[['rgSens','oSens','sens',1],['rgDead','oDead','dead',0],['rgRange','oRange','range',0],['rgSmooth','oSmooth','smooth',2],['rgRecenter','oRecenter','recenter',1]];
+  for(const [id,out,key,fix] of sliders){
+    const el=$('#'+id);
+    el.value=cfg[key]; $('#'+out).textContent=cfg[key].toFixed(fix);
+    el.addEventListener('input',()=>{ cfg[key]=parseFloat(el.value); $('#'+out).textContent=cfg[key].toFixed(fix); });
+  }
+  $('#ckInv').addEventListener('change',e=>{ cfg.invert=e.target.checked; saveDir(); log('左右方向：'+(cfg.invert?'反转':'正常')); });
+  $('#ckInvY').addEventListener('change',e=>{ cfg.invertY=e.target.checked; saveDir(); log('上下方向：'+(cfg.invertY?'反转':'正常')); });
+  $('#btnFlipX').addEventListener('click',()=>{ cfg.invert=!cfg.invert; saveDir(); toast('左右方向：'+(cfg.invert?'已反转':'正常')); });
+  $('#btnFlipY').addEventListener('click',()=>{ cfg.invertY=!cfg.invertY; saveDir(); toast('上下方向：'+(cfg.invertY?'已反转':'正常')); });
+  $('#btnDirCal').addEventListener('click',dirBegin);
+  $('#ckAutoZero').addEventListener('change',e=>cfg.autoZero=e.target.checked);
+  $('#ckAssist').addEventListener('change',e=>cfg.assist=e.target.checked);
+  $('#modeSel').addEventListener('change',e=>{
+    cfg.mode=e.target.value; localStorage.setItem('imu-flight-mode',cfg.mode);
+    syncModeTip(); log('操控逻辑切换：'+e.target.selectedOptions[0].text);
+    toast('已切换：'+e.target.selectedOptions[0].text.split('（')[0]);
+  });
+  $('#diffSel').addEventListener('change',e=>{
+    cfg.difficulty=e.target.value; localStorage.setItem('imu-flight-diff',cfg.difficulty);
+    log('难度：'+e.target.selectedOptions[0].text+'（下次起飞生效）');
+    toast('难度已切换，点「再飞一次」生效');
+  });
+  // 内置手柄
+  const p=$('#pad'), nub=$('#nub');
+  const move=e=>{
+    const r=p.getBoundingClientRect();
+    const cx=r.left+r.width/2, cy=r.top+r.height/2;
+    const x=(e.clientX-cx)/(r.width/2), y=(e.clientY-cy)/(r.height/2);
+    pad.x=clamp(x,-1,1); pad.y=clamp(y,-1,1);
+    nub.style.left=(50+pad.x*40)+'%'; nub.style.top=(50+pad.y*40)+'%';
+    const a=attitudeFromAccel({ax:-pad.y*.8,ay:pad.x*.8,az:1});
+    accept({...a,gx:pad.x*60,gy:-pad.y*60,gz:0,ax:-pad.y*.8,ay:pad.x*.8,az:1});
+  };
+  p.addEventListener('pointerdown',e=>{ pad.active=true; p.setPointerCapture(e.pointerId); move(e); });
+  p.addEventListener('pointermove',e=>{ if(pad.active) move(e); });
+  const release=()=>{ pad.active=false; pad.x=pad.y=0; nub.style.left='50%'; nub.style.top='50%'; accept({ax:0,ay:0,az:1,gx:0,gy:0,gz:0,pitch:0,roll:0}); };
+  p.addEventListener('pointerup',release); p.addEventListener('pointercancel',release);
+  // 键盘
+  const map={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape') $('#help').classList.add('hide');
+    if(map[e.key]){ keys[map[e.key]]=true; if(!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) e.preventDefault(); }
+  });
+  window.addEventListener('keyup',e=>{ if(map[e.key]) keys[map[e.key]]=false; });
+  // 鼠标在画布里移动也能飞
+  if(cv) cv.addEventListener('pointermove',e=>{
+    if(conn.type!=='keyboard') return;
+    const r=cv.getBoundingClientRect();
+    const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
+    target.roll=lerp(target.roll,x*cfg.range*2,.4); target.pitch=lerp(target.pitch,y*cfg.range*2,.4);
+    lastFrameAt=now();
+  });
+  bindGlobalChannels();
+  if(bridged){ connect(); log('由串口桥托管，已自动连接 '+($('#srcUrl').value)); }
+  requestAnimationFrame(tick);
+}
+
+/* =========================================================
+   模拟控制工具窗口 (?mode=controller)
+   ========================================================= */
+function initController(){
+  document.body.classList.add('controller');
+  $('header').classList.add('hide'); $('main').classList.add('hide'); $('#ctl').classList.remove('hide');
+  document.title='模拟控制工具 · 六轴摇杆';
+  const grid=$('#ctlGrid'); const keysC=['ax','ay','az','gx','gy','gz','pitch','roll'];
+  grid.innerHTML=keysC.map(k=>'<div class="kv"><div class="k">'+k.toUpperCase()+'</div><div class="v" data-v="'+k+'">0.00</div></div>').join('');
+  const board=$('#board');
+  let tiltX=0,tiltY=0,lastT=now(),prevX=0,prevY=0,broadcast=false,dragging=false,timer=null;
+  let bc=null; try{ bc=new BroadcastChannel('imu-flight'); }catch(e){}
+  const render=()=>{
+    board.style.transform='perspective(700px) rotateY('+(tiltX*.55)+'deg) rotateX('+(-tiltY*.55)+'deg) translateY('+(tiltY*.3)+'px)';
+    const t=now(), dt=Math.max(.016,(t-lastT)/1000); lastT=t;
+    const gx=clamp((tiltX-prevX)/dt,-400,400), gy=clamp((tiltY-prevY)/dt,-400,400);
+    prevX=tiltX; prevY=tiltY;
+    const pr=tiltY*Math.PI/180, rr=tiltX*Math.PI/180;
+    const data={ax:-Math.sin(pr),ay:Math.sin(rr),az:Math.cos(pr)*Math.cos(rr),gx:gx,gy:gy,gz:0,pitch:tiltY,roll:tiltX};
+    if(broadcast){
+      const payload={type:'imu-flight',imu:data,ts:Date.now()};
+      if(bc) bc.postMessage(payload);
+      else if(window.opener) try{ window.opener.postMessage(payload,'*'); }catch(e){}
+      else try{ localStorage.setItem('imu-flight',JSON.stringify(payload)); }catch(e){}
+    }
+    for(const k of keysC){ const el=grid.querySelector('[data-v="'+k+'"]'); if(el) el.textContent=(data[k]>=0?'+':'')+data[k].toFixed(k[0]==='g'?1:2); }
+  };
+  const setTilt=(e)=>{
+    const r=board.getBoundingClientRect();
+    const x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2);
+    tiltX=clamp(x*35,-35,35); tiltY=clamp(y*35,-35,35); render();
+  };
+  board.addEventListener('pointerdown',e=>{ dragging=true; board.setPointerCapture(e.pointerId); setTilt(e); if(!broadcast) toggle(); });
+  board.addEventListener('pointermove',e=>{ if(dragging) setTilt(e); });
+  board.addEventListener('pointerup',()=>dragging=false);
+  board.addEventListener('pointercancel',()=>dragging=false);
+  const km={ArrowLeft:'x-',a:'x-',ArrowRight:'x+',d:'x+',ArrowUp:'y-',w:'y-',ArrowDown:'y+',s:'y+'};
+  const held=new Set();
+  window.addEventListener('keydown',e=>{
+    if(km[e.key]){ e.preventDefault(); held.add(e.key); if(!broadcast) toggle(); }
+  });
+  window.addEventListener('keyup',e=>{
+    if(km[e.key]){ held.delete(e.key); if(!held.size){ tiltX=0; tiltY=0; render(); } }
+  });
+  setInterval(()=>{
+    let dx=0,dy=0;
+    for(const key of held){ const v=km[key]; if(v==='x-')dx-=1; if(v==='x+')dx+=1; if(v==='y-')dy-=1; if(v==='y+')dy+=1; }
+    if(dx||dy){ tiltX=clamp(tiltX+dx*1.6,-35,35); tiltY=clamp(tiltY+dy*1.6,-35,35); }
+    render();
+  },40);
+  function toggle(){
+    broadcast=!broadcast;
+    $('#ctlToggle').textContent=broadcast?'暂停广播':'开始广播';
+    $('#ctlToggle').className=broadcast?'btn warn':'btn primary';
+    $('#ctlStatus').textContent=broadcast?'广播中 · 回到飞行游戏窗口，飞机已可控制':'广播已暂停 · 点「开始广播」后回到游戏窗口';
+  }
+  $('#ctlToggle').addEventListener('click',toggle);
+  $('#ctlCenter').addEventListener('click',()=>{ tiltX=tiltY=0; prevX=prevY=0; render(); });
+  render(); toggle();
+}
+
+if(CONTROLLER) initController(); else bindUI();
+})();
+</script>
+</body>
+</html>

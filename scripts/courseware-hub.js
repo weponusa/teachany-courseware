@@ -1228,3 +1228,8 @@ window.TeachAnyHub = {
   getBuiltinCourseId,
   SOURCE,
 };
+
+// 异步加载本脚本时通知页面补挂 💗 评分按钮（node-lesson.html 不依赖 Hub 即可渲染）
+if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent !== "undefined") {
+  window.dispatchEvent(new CustomEvent("teachany:hub-ready"));
+}
