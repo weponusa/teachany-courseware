@@ -79,6 +79,63 @@ CURRICULUM_LABEL = {
     "cambridge": "Cambridge（剑桥国际）", "other": "其他知识", "cn-unified": "大学与工程进阶层",
 }
 
+# 同学科族才允许借用课标要点，避免「货币与银行」借到「ATP 能量货币合成」这类伪匹配
+SUBJECT_FAMILY = {
+    "math": "math", "advanced-math": "math",
+    "physics": "physics", "advanced-physics": "physics",
+    "chemistry": "chemistry", "advanced-chemistry": "chemistry",
+    "biology": "biology", "advanced-biology": "biology",
+    "earth-space": "physics", "engineering": "engineering",
+    "computer-science": "cs", "cs": "cs", "formal-sciences": "cs",
+    "economics": "economics", "history": "history", "humanities": "history",
+    "english": "english", "ela": "english", "politics": "politics",
+}
+
+
+def load_authoring_pool() -> list[dict]:
+    """全图真实课标要点池（cn/ 权威树 + 大学中文增强），供错位节点做同主题做课主线。"""
+    pool = []
+    for fp in sorted((D / "trees" / "cn").rglob("*.json")):
+        if fp.name.startswith("_"):
+            continue
+        data = j(fp, {})
+        if not isinstance(data, dict):
+            continue
+        for dom in data.get("domains") or []:
+            for n in dom.get("nodes") or []:
+                pts = [clean(p, 200) for p in (n.get("curriculum_points") or []) if clean(p)]
+                if n.get("id") and pts:
+                    pool.append({"id": n["id"], "name": n.get("name") or "",
+                                 "subject": data.get("subject") or "", "points": pts[:3]})
+    enr = j(D / "pbl/university-enrichment.json", {}).get("nodes") or {}
+    km = j(D / "knowledge-map-data.json", {})
+    by_id = {n["id"]: n for n in (km.get("nodes") or [])}
+    for nid, e in enr.items():
+        pts = [clean(p, 200) for p in (e.get("curriculum_points") or []) if clean(p)]
+        n = by_id.get(nid) or {}
+        if pts:
+            pool.append({"id": nid, "name": n.get("name") or nid,
+                         "subject": n.get("subject") or "", "points": pts[:3]})
+    return pool
+
+
+def find_authoring_points(mat: dict, pool: list[dict]) -> dict | None:
+    """高阈值 + 同学科族的同主题要点借用。"""
+    nb, nbe = cjk_bigrams(mat["name"]), en_tokens(mat.get("name_en")) | en_tokens(mat["name"])
+    fam = SUBJECT_FAMILY.get(mat["subject"])
+    best, best_sc = None, 0.0
+    for p in pool:
+        if not fam or SUBJECT_FAMILY.get(p["subject"]) != fam:
+            continue
+        pb, pbe = cjk_bigrams(p["name"]), en_tokens(p["name"])
+        sc = max(overlap_ratio(nb, pb), overlap_ratio(nbe, pbe))
+        if sc > best_sc:
+            best, best_sc = p, sc
+    if best and best_sc >= 0.75:
+        return {"source_id": best["id"], "source_name": best["name"],
+                "score": round(best_sc, 3), "points": best["points"]}
+    return None
+
 BLOOM_VERBS = {
     1: "准确复述", 2: "解释", 3: "运用", 4: "分析比较", 5: "评估论证", 6: "设计创造",
 }
@@ -338,6 +395,7 @@ def main() -> int:
         eq_by_intl[e["intl_id"]].append({"cn_id": e["cn_id"], "cn_name": e["cn_name"], "relation": e["relation"]})
 
     noncn = [n for nid, n in nodes.items() if nid not in cn_ids]
+    authoring_pool = load_authoring_pool()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "international").mkdir(exist_ok=True)
     (OUT / "university").mkdir(exist_ok=True)
@@ -500,6 +558,9 @@ def main() -> int:
         # 优先复用中文等价课标节点的真实要点，绝不把错位条款当讲解依据。
         if consistency["review_needed"] and consistency.get("misassigned_points"):
             authoring = []
+            borrowed = find_authoring_points(mat, authoring_pool)
+            if borrowed:
+                authoring = borrowed["points"]
             for relc in rel[:2]:
                 for cand in (D / "kp").rglob(f"{relc['cn_id']}.json"):
                     if "_backups" in cand.parts:
@@ -517,11 +578,14 @@ def main() -> int:
                              f"结合一个真实情境说明「{name}」的应用方式与证据要求"]
             mat["authoring_points"] = {
                 "points": authoring,
-                "source": "equivalent CN curriculum points" if rel else "topic-generated (not official syllabus)",
+                "source": (f"same-topic curriculum points from {borrowed['source_id']}" if borrowed
+                           else ("equivalent CN curriculum points" if rel else "topic-generated (not official syllabus)")),
                 "note": "仅用于课件制作主线；权威 curriculum_points 中的错位条款仍待核对课标原文",
             }
             mat["curriculum_points"] = points[:4]  # 权威要点原样保留，便于溯源
             stats["with_authoring_points"] += 1
+            if borrowed:
+                stats["authoring_borrowed"] += 1
             # 清空按错位条款生成的 2026-08 讲稿派生内容，避免做课时误用 PED/细胞周期等错主题例题
             mat["core_concepts"] = []
             mat["worked_example"] = {}
@@ -573,6 +637,10 @@ def main() -> int:
             "with_university_enrichment": stats["with_uni_enrichment"],
             "with_cn_equivalence": stats["with_cn_equivalence"],
             "with_diagnostics": stats["with_diagnostics"],
+            "with_aligned_points": stats["with_aligned_points"],
+            "with_supporting_points": stats["with_supporting_points"],
+            "with_authoring_points": stats["with_authoring_points"],
+            "authoring_borrowed_from_real_curriculum": stats["authoring_borrowed"],
         },
         "shards": shards,
         "usage": {
