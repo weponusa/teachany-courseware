@@ -57,6 +57,43 @@ canvas#game{display:block;width:100%;height:100%}
 .shield.off{background:#243657;box-shadow:none}
 .hud-hint{position:absolute;right:20px;bottom:18px;font-size:11px;color:var(--dim);letter-spacing:.06em}
 #flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 65%,transparent 20%,rgba(255,60,90,.55));transition:opacity .18s}
+/* ---------- v2 HUD ---------- */
+.hud-energy{position:absolute;left:20px;bottom:46px;width:132px}
+.hud-energy .lab{font-size:10px;color:var(--dim);letter-spacing:.12em;margin-bottom:4px}
+.hud-energy .track{height:6px;border-radius:4px;background:#16294b;border:1px solid #26416e;overflow:hidden}
+.hud-energy i{display:block;height:100%;width:0;border-radius:3px;
+  background:linear-gradient(90deg,var(--cyan),var(--pink));box-shadow:0 0 12px var(--cyan);transition:width .16s}
+.hud-energy.full .track{border-color:var(--pink);box-shadow:0 0 16px rgba(255,94,196,.7)}
+.hud-buffs{position:absolute;left:20px;bottom:76px;display:flex;gap:6px}
+.hud-buffs span{font-size:10px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(8,18,42,.85);color:var(--txt);letter-spacing:.04em}
+.hud-buffs span.dbl{border-color:var(--pink);color:var(--pink)}
+.hud-buffs span.mag{border-color:var(--amber);color:var(--amber)}
+.hud-buffs span.warp{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 14px rgba(57,230,255,.55)}
+.hud-map{position:absolute;right:20px;bottom:44px;width:150px;height:96px;border:1px solid var(--line);
+  border-radius:10px;background:rgba(8,18,42,.72);padding:6px 9px}
+.hud-map .lab{font-size:9px;color:var(--dim);letter-spacing:.12em;margin-bottom:3px}
+.hud-map .dots{display:flex;align-items:flex-end;justify-content:space-between;height:62px}
+.hud-map .dots i{flex:1;position:relative;height:100%}
+.hud-map .dots i:after{content:"";position:absolute;left:50%;top:var(--ty,50%);width:var(--sz,10px);height:var(--sz,10px);
+  border:2px solid var(--cyan);border-radius:50%;transform:translate(-50%,-50%);
+  opacity:var(--op,.8);box-shadow:0 0 8px rgba(57,230,255,.5)}
+.hud-map .dots i.rk:after{border-color:var(--red);border-radius:3px;box-shadow:0 0 8px rgba(255,95,109,.5)}
+.hud-sector{position:absolute;left:50%;top:24%;transform:translate(-50%,-12px);opacity:0;
+  font-size:15px;font-weight:800;letter-spacing:.22em;color:var(--cyan);text-shadow:0 0 24px currentColor;
+  transition:opacity .35s,transform .35s;white-space:nowrap}
+.hud-sector.on{opacity:1;transform:translate(-50%,0)}
+.hud-sector small{display:block;font-size:10px;font-weight:500;letter-spacing:.1em;color:var(--dim);margin-top:4px;text-shadow:none}
+#popups{position:absolute;inset:0;overflow:hidden}
+#popups span{position:absolute;left:50%;top:56%;transform:translate(-50%,0);font-weight:900;font-size:20px;
+  letter-spacing:.04em;white-space:nowrap;text-shadow:0 0 18px currentColor;animation:pop 1s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,14px) scale(.8)}
+  18%{opacity:1;transform:translate(-50%,0) scale(1.08)}100%{opacity:0;transform:translate(-50%,-58px) scale(1)}}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:16px 0 4px;text-align:left}
+.stats div{background:#0b1734;border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:11px;color:var(--dim)}
+.stats b{display:block;color:var(--txt);font-size:16px;font-weight:800;margin-top:2px}
+.newrec{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:800;
+  background:linear-gradient(135deg,var(--amber),var(--pink));color:#241020}
 
 /* ---------- overlays ---------- */
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,9,22,.78);backdrop-filter:blur(7px);z-index:5}
@@ -191,20 +228,27 @@ body.controller main{display:block;height:auto}
       <div class="hud-tl"><div class="hud-score" id="hScore">0</div><div class="hud-sub" id="hCombo">COMBO ×1 · DIST 0 m</div></div>
       <div class="hud-tr"><div><b id="hSpeed">0</b> km/h</div><div><b id="hTime">00:00</b></div><div id="hRing">下一光环 --</div></div>
       <div class="hud-bl" id="hShields"></div>
-      <div class="hud-hint" id="hHint">倾斜开发板 → 左右 / 上下移动 · 穿过光环得分</div>
+      <div class="hud-buffs" id="hBuffs"></div>
+      <div class="hud-energy" id="hEnergy"><div class="lab">WARP 能量 · 甩板子 / 穿环充能</div><div class="track"><i id="hEnergyBar"></i></div></div>
+      <div class="hud-map"><div class="lab">接下来 5 个目标 · 上下＝方位</div><div class="dots" id="hMap"></div></div>
+      <div class="hud-sector" id="hSector"></div>
+      <div id="popups"></div>
+      <div class="hud-hint" id="hHint">倾斜开发板 → 穿环心拿 PERFECT · 甩动充能触发 WARP</div>
     </div>
     <div id="flash"></div>
     <div class="overlay" id="ovStart"><div class="card">
       <h1>六轴<span>飞行</span></h1>
-      <p>把 ESP32-C5-Touch-LCD-3.5 当作方向盘：<b>倾斜多少，飞机就到对应位置</b>，放平自动回中，不会一直漂。起飞前 0.7 秒自动把当前姿势归零，不用手动校准。</p>
-      <div class="badges"><span>方向盘式操控 · 自动归零</span><span>光环辅助 + 简单难度</span><span>串口桥 8765 自动连</span></div>
+      <p>把 ESP32-C5-Touch-LCD-3.5 当作方向盘：<b>倾斜多少，飞机就到对应位置</b>。对准环心穿过去拿 <b>PERFECT</b>，吃道具、甩板子充能触发 <b>WARP</b>，每 20 秒换一个扇区配色。</p>
+      <div class="badges"><span>环心 PERFECT · 5× 连击</span><span>能量球 / 护盾 / ×2 / 磁吸</span><span>WARP 无敌双倍</span><span>4 套扇区主题</span></div>
       <button class="btn primary" id="btnStart" style="font-size:15px;padding:11px 30px">开始飞行</button>
       <p style="margin:14px 0 0">没有开发板在手边？点 <b>打开控制工具</b> 用模拟摇杆试玩，或直接用键盘方向键 / WASD。</p>
     </div></div>
     <div class="overlay hide" id="ovOver"><div class="card">
       <h1>飞行结束</h1><div class="big-score" id="oScore">0</div>
       <p id="oStat">穿过 0 个光环 · 飞行 0 m</p>
-      <button class="btn primary" id="btnAgain" style="font-size:15px;padding:11px 30px">再飞一次</button>
+      <div class="stats" id="oStats"></div>
+      <div id="oRec"></div>
+      <button class="btn primary" id="btnAgain" style="font-size:15px;padding:11px 30px;margin-top:14px">再飞一次</button>
     </div></div>
     <div class="overlay hide" id="ovDir"><div class="card">
       <h1>方向<span>标定</span></h1>
@@ -274,7 +318,7 @@ body.controller main{display:block;height:auto}
         <button class="btn sm" id="btnFlipY">上下 ↕ 正常</button>
       </div>
       <div class="row" style="margin-top:8px"><button class="btn primary sm" id="btnDirCal">自动标定方向（倾两次）</button></div>
-      <div class="tip" id="dirTip">点「自动标定」，跟着提示把板子倾两次并选期望方向；结果会同时发给板子，屏幕上的小飞机一起改。</div>
+      <div class="tip" id="dirTip">觉得反了：直接点上面「左右 ↔」或「上下 ↕」即时翻转；也可点「自动标定方向」，倾两次、选两次，程序自己判断轴向并同步板子屏幕。</div>
       <div class="tip" id="dirLive" style="font-family:monospace">等待六轴数据…</div>
     </div>
 
@@ -429,7 +473,47 @@ body.controller main{display:block;height:auto}
     <div class="cap">右侧「操控逻辑」随时切换。默认方向盘模式把倾斜角映射为飞机的目标位置（弹簧跟随），松手回中；配合「起飞自动归零」「光环辅助」「简单难度」，新手拿起来就能玩。体感模式额外让画面跟着板子转；想要原来那种持续加速的手感可选速度模式。</div>
   </div>
 
-  <h4 class="stit">⑤ 控制工具该发什么格式（任选其一）</h4>
+  <h4 class="stit">⑤ 玩法升级：穿环心、吃道具、攒能量</h4>
+  <div class="figure">
+    <svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,sans-serif">
+      <defs><marker id="ar5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 z" fill="#39e6ff"/></marker></defs>
+      <circle cx="96" cy="94" r="66" fill="none" stroke="#39e6ff" stroke-width="5"/>
+      <circle cx="96" cy="94" r="50" fill="none" stroke="#ff5ec4" stroke-width="2"/>
+      <circle cx="96" cy="94" r="16" fill="none" stroke="#4384ff" stroke-width="2"/>
+      <circle cx="96" cy="94" r="4" fill="#39e6ff"/>
+      <g transform="translate(96,70)"><polygon points="0,-12 4,-2 11,5 4,4 0,6 -4,4 -11,5 -4,-2" fill="#dff8ff"/></g>
+      <text x="96" y="182" fill="#39e6ff" font-size="11" text-anchor="middle">环心 42% 内 = PERFECT</text>
+      <text x="96" y="198" fill="#8ea6cc" font-size="10" text-anchor="middle">100+50 分 × 连击（最高 5×）</text>
+      <path d="M172 94 H212" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar5)"/>
+      <g font-size="11" text-anchor="middle">
+        <circle cx="240" cy="52" r="15" fill="#39e6ff"/><text x="240" y="57" fill="#04122a" font-size="13" font-weight="900">✦</text>
+        <circle cx="306" cy="52" r="15" fill="#5ce6a8"/><text x="306" y="57" fill="#04122a" font-weight="900">+</text>
+        <circle cx="372" cy="52" r="15" fill="#ff5ec4"/><text x="372" y="57" fill="#04122a" font-size="10" font-weight="900">×2</text>
+        <circle cx="438" cy="52" r="15" fill="#ffb454"/><text x="438" y="57" fill="#04122a" font-size="11" font-weight="900">M</text>
+        <text x="240" y="86" fill="#8ea6cc" font-size="9">能量</text>
+        <text x="306" y="86" fill="#8ea6cc" font-size="9">护盾</text>
+        <text x="372" y="86" fill="#8ea6cc" font-size="9">双倍</text>
+        <text x="438" y="86" fill="#8ea6cc" font-size="9">磁吸</text>
+      </g>
+      <text x="339" y="112" fill="#e8f2ff" font-size="11" text-anchor="middle">穿环 / PERFECT / 能量球 / 甩动板子 → 攒 WARP 能量</text>
+      <rect x="226" y="126" width="226" height="9" rx="4" fill="#16294b" stroke="#26416e"/>
+      <rect x="226" y="126" width="226" height="9" rx="4" fill="#ff5ec4"/>
+      <path d="M462 130 H500" stroke="#39e6ff" stroke-width="2" marker-end="url(#ar5)"/>
+      <rect x="508" y="108" width="158" height="44" rx="10" fill="#132347" stroke="#39e6ff"/>
+      <text x="587" y="128" fill="#39e6ff" font-size="12" text-anchor="middle" font-weight="800">WARP 2.2 秒</text>
+      <text x="587" y="144" fill="#8ea6cc" font-size="10" text-anchor="middle">速度 ×1.7 · 无敌 · 得分 ×2</text>
+      <text x="339" y="168" fill="#8ea6cc" font-size="10" text-anchor="middle">每 20 秒切换扇区配色并结算扇区奖励</text>
+      <g font-size="9" text-anchor="middle">
+        <rect x="226" y="180" width="52" height="18" rx="5" fill="#39e6ff"/><text x="252" y="193" fill="#04122a">CYBER</text>
+        <rect x="284" y="180" width="52" height="18" rx="5" fill="#ffb454"/><text x="310" y="193" fill="#241020">DUSK</text>
+        <rect x="342" y="180" width="52" height="18" rx="5" fill="#5ce6a8"/><text x="368" y="193" fill="#04122a">MATRIX</text>
+        <rect x="400" y="180" width="52" height="18" rx="5" fill="#c79bff"/><text x="426" y="193" fill="#241020">VIOLET</text>
+      </g>
+    </svg>
+    <div class="cap">漏掉光环只重置连击、不扣护盾；撞障碍扣一格护盾，WARP 期间完全无敌。右下角小地图显示接下来 5 个目标的上下方位与远近，结束页给 PERFECT 数、最高连击、扇区数和历史最高分。</div>
+  </div>
+
+  <h4 class="stit">⑥ 控制工具该发什么格式（任选其一）</h4>
   <table>
     <tr><th>形式</th><th>示例</th><th>对应通道</th></tr>
     <tr><td>JSON 对象</td><td><code>{"ax":0.02,"ay":-0.31,"az":0.95,"gx":1.2,"gy":-8.4,"gz":0.3}</code></td><td>WebSocket / HTTP</td></tr>
@@ -801,6 +885,47 @@ function resize(){
 window.addEventListener('resize',resize);
 
 const F=560, ZMAX=3200, WORLD=900;
+
+/* ---- v2：扇区主题 / WARP 能量 / 道具 / 反馈 ----
+   玩法参考：Schematik Skyflight（中心穿越加分、连击、下几个环导航）、
+   Astropilot VR（扇区式赛道）、Nova Drift / tunnel_game（护盾、双倍、磁吸道具）、
+   Neon Cube Runner（本地最高分）、CMD Space Rider（warp 段落切换）。
+   全部为独立实现，未复制任何项目代码。 */
+const THEMES=[
+  {name:'CYBER DAWN', cn:'赛博黎明', a:'#39e6ff', b:'#4384ff', g1:'#050b1c', g2:'#0a1a3c'},
+  {name:'NEON DUSK',  cn:'霓虹黄昏', a:'#ffb454', b:'#ff5ec4', g1:'#160a22', g2:'#30143f'},
+  {name:'MATRIX GRID',cn:'矩阵绿域', a:'#5ce6a8', b:'#39e6ff', g1:'#04140f', g2:'#0a2c22'},
+  {name:'VIOLET WARP',cn:'紫电跃迁', a:'#c79bff', b:'#ff5ec4', g1:'#0d0722', g2:'#241147'}
+];
+const SECTOR_SEC=20;
+const fx={sector:0,sectorRings:0,energy:0,warp:0,double:0,magnet:0,perfect:0,maxCombo:1};
+function theme(){ return THEMES[fx.sector%THEMES.length]; }
+function popText(t,c){
+  const d=document.createElement('span'); d.textContent=t; d.style.color=c||theme().a;
+  d.style.left=(40+Math.random()*20)+'%';
+  const box=$('#popups'); if(box){ box.appendChild(d); setTimeout(()=>d.remove(),1100); }
+}
+function addEnergy(v){
+  if(fx.warp>0) return;
+  fx.energy=clamp(fx.energy+v,0,100);
+  if(fx.energy>=100) startWarp();
+}
+function startWarp(){
+  fx.warp=2.2; fx.energy=0; popText('WARP!  ×2 无敌',theme().a);
+  beep(880,.28,'sine',.09); setTimeout(()=>beep(1180,.22,'sine',.07),90);
+  log('WARP 跃迁：2.2 秒双倍得分 + 无敌');
+}
+function enterSector(n){
+  fx.sector=n; const t=theme();
+  const el=$('#hSector');
+  if(el){ el.innerHTML='SECTOR '+(n+1)+' · '+t.name+'<small>'+t.cn+'</small>';
+    el.style.color=t.a; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),2200); }
+  beep(660,.18,'triangle',.06); setTimeout(()=>beep(990,.22,'triangle',.06),120);
+  log('进入扇区 '+(n+1)+' · '+t.name);
+  if(n>0){ const bonus=fx.sectorRings*50; fx.sectorRings=0;
+    if(bonus>0){ game.score+=bonus; popText('扇区奖励 +'+bonus,t.b); } }
+}
+function scoreMul(){ return (fx.double>0?2:1)*(fx.warp>0?2:1); }
 const game={
   running:false,over:false,t:0,last:0,score:0,combo:1,rings:0,shield:3,dist:0,speed:820,
   ship:{x:0,y:0,vx:0,vy:0,roll:0}, objs:[], stars:[], shake:0, spawnZ:0, nearest:null
@@ -815,6 +940,9 @@ function resetGame(){
   game.ship={x:0,y:0,vx:0,vy:0,roll:0}; game.objs=[]; game.stars=[]; game.shake=0; game.spawnZ=700; game.over=false;
   for(let i=0;i<140;i++) game.stars.push({x:rand(-WORLD*1.6,WORLD*1.6),y:rand(-WORLD*1.2,WORLD*1.2),z:rand(60,ZMAX),r:rand(.6,2.1)});
   for(let i=0;i<12;i++) spawn(i*300+700);
+  fx.sector=0; fx.sectorRings=0; fx.energy=0; fx.warp=0; fx.double=0; fx.magnet=0; fx.perfect=0; fx.maxCombo=1;
+  if($('#popups')) $('#popups').innerHTML='';
+  enterSector(0);
   updateHUD();
 }
 function spawn(z){
@@ -826,6 +954,15 @@ function spawn(z){
   game.objs.push({type:isRing?'ring':'rock',x,y,z,r:isRing?rand(easy?145:105,easy?185:140):rand(60,95),hit:false,spin:rand(0,6.28),seed:Math.random()});
   if(!isRing && Math.random()<(easy?.18:.35)){
     game.objs.push({type:'rock',x:clamp(x+rand(-300,300),-WORLD,WORLD),y:clamp(y+rand(-260,260),-WORLD*.8,WORLD*.8),z:z+rand(-60,60),r:rand(50,80),hit:false,spin:rand(0,6.28),seed:Math.random()});
+  }
+  // 道具：能量球 / 护盾补给 / 双倍 / 磁吸，生成在主目标附近但错开一点
+  if(Math.random()<(easy?.46:.34)){
+    const kinds=['orb','orb','shieldpick','double','magnet'];
+    const kind=kinds[Math.floor(Math.random()*kinds.length)];
+    game.objs.push({type:kind,
+      x:clamp(x+rand(-190,190),-WORLD*.75,WORLD*.75),
+      y:clamp(y+rand(-150,150),-WORLD*.6,WORLD*.6),
+      z:z+rand(-100,100),r:46,hit:false,spin:rand(0,6.28),seed:Math.random()});
   }
 }
 function axisVal(v){
@@ -893,34 +1030,53 @@ function proj(o){
   return {s,x:W/2+(o.x-game.ship.x)*s,y:H*.5+(o.y-game.ship.y)*s};
 }
 function drawBackground(){
+  const t=theme(), warp=fx.warp>0;
   const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#050b1c'); g.addColorStop(.52,'#0a1a3c'); g.addColorStop(1,'#04091a');
+  g.addColorStop(0,t.g1); g.addColorStop(.52,t.g2); g.addColorStop(1,t.g1);
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-  // 透视网格
+  // 极坐标发光隧道：透视圆环向镜头扩散，中心随飞机位置偏移、随滚转扭转
+  const cx=W/2-game.ship.x*.10, cy=H*.5-game.ship.y*.10;
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(-game.ship.roll*Math.PI/180*.35);
+  const scroll=(game.dist*(warp?7:3))%260;
+  for(let i=0;i<15;i++){
+    const z=140+i*260-scroll; if(z<60) continue;
+    const s=F/(z+F), R=Math.max(W,H)*(.16+1.15*s);
+    ctx.globalAlpha=clamp((1-z/ZMAX)*(warp?.62:.34),.015,.7);
+    ctx.strokeStyle=i%3===0?t.b:t.a;
+    ctx.lineWidth=clamp(3.4*s,.6,warp?8:4);
+    ctx.beginPath(); ctx.arc(0,0,R,0,6.284); ctx.stroke();
+    if(i%2===0){
+      ctx.lineWidth=clamp(2*s,.5,3);
+      for(let k=0;k<8;k++){
+        const a=k*Math.PI/4+game.t*.00035*(i%4?1:-1);
+        ctx.beginPath(); ctx.moveTo(Math.cos(a)*R*.96,Math.sin(a)*R*.96);
+        ctx.lineTo(Math.cos(a)*R*1.045,Math.sin(a)*R*1.045); ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha=1; ctx.restore();
+  // 透视网格（弱化，仅作空间参照）
   const off=(game.dist*2)%300;
   ctx.save(); ctx.translate(W/2-game.ship.x*.06,H*.5-game.ship.y*.06);
   ctx.rotate(-game.ship.roll*Math.PI/180*.25);
-  ctx.strokeStyle='rgba(57,230,255,.10)'; ctx.lineWidth=1;
+  ctx.strokeStyle='rgba(180,220,255,.055)'; ctx.lineWidth=1;
   const horizon=H*.5;
-  for(let i=-6;i<=6;i++){
-    ctx.beginPath(); ctx.moveTo(i*150,-H); ctx.lineTo((i*150)*3.2,H*1.6); ctx.stroke();
-  }
+  for(let i=-6;i<=6;i++){ ctx.beginPath(); ctx.moveTo(i*150,-H); ctx.lineTo((i*150)*3.2,H*1.6); ctx.stroke(); }
   for(let i=0;i<12;i++){
     const z=120+i*300-off; const s=F/(z+F); const y=horizon+H*.36*s;
-    ctx.globalAlpha=clamp(s*1.3,.05,.55);
+    ctx.globalAlpha=clamp(s*.8,.03,.32);
     ctx.beginPath(); ctx.moveTo(-W,y); ctx.lineTo(W,y); ctx.stroke();
   }
   ctx.globalAlpha=1; ctx.restore();
-  // 星尘速度线
+  // 星尘速度线（WARP 时拉成长条）
   for(const st of game.stars){
     const p=proj({x:st.x,y:st.y,z:st.z});
-    const p2=proj({x:st.x,y:st.y,z:st.z+70});
+    const p2=proj({x:st.x,y:st.y,z:st.z+(warp?230:70)});
     if(p.x<-40||p.x>W+40||p.y<-40||p.y>H+40) continue;
-    ctx.strokeStyle='rgba(160,215,255,'+clamp(p.s*1.4,.04,.7)+')';
-    ctx.lineWidth=clamp(st.r*p.s*2,.4,2.6);
+    ctx.strokeStyle=warp?'rgba(255,255,255,'+clamp(p.s*2,.1,.95)+')':'rgba(160,215,255,'+clamp(p.s*1.4,.04,.7)+')';
+    ctx.lineWidth=clamp(st.r*p.s*(warp?3.5:2),.4,warp?5:2.6);
     ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
   }
-  // 中心光晕
   const gl=ctx.createRadialGradient(W/2,H*.5,10,W/2,H*.5,Math.max(W,H)*.55);
   gl.addColorStop(0,'rgba(52,120,255,.10)'); gl.addColorStop(1,'rgba(0,0,0,0)');
   ctx.fillStyle=gl; ctx.fillRect(0,0,W,H);
@@ -930,20 +1086,36 @@ function drawObj(o){
   const R=o.r*p.s;
   if(p.x<-R*2||p.x>W+R*2||p.y<-R*2||p.y>H+R*2) return;
   ctx.save(); ctx.translate(p.x,p.y);
-  const near=clamp(1-o.z/ZMAX,0,1);
+  const near=clamp(1-o.z/ZMAX,0,1), t=theme();
   if(o.type==='ring'){
-    ctx.shadowBlur=18*near+6; ctx.shadowColor='#39e6ff';
-    ctx.strokeStyle='rgba(57,230,255,'+(.4+near*.6)+')'; ctx.lineWidth=clamp(7*p.s,1.5,11);
+    ctx.shadowBlur=18*near+6; ctx.shadowColor=t.a;
+    ctx.strokeStyle=t.a; ctx.globalAlpha=.4+near*.6; ctx.lineWidth=clamp(7*p.s,1.5,11);
     ctx.beginPath(); ctx.arc(0,0,R,0,6.284); ctx.stroke();
-    ctx.shadowBlur=0; ctx.strokeStyle='rgba(255,94,196,'+(.25+near*.45)+')'; ctx.lineWidth=clamp(2.5*p.s,.8,3);
+    ctx.shadowBlur=0; ctx.strokeStyle=t.b; ctx.globalAlpha=.3+near*.5; ctx.lineWidth=clamp(2.5*p.s,.8,3);
     ctx.beginPath(); ctx.arc(0,0,R*.78,0,6.284); ctx.stroke();
-    if(near>.45){
-      ctx.fillStyle='rgba(57,230,255,.055)'; ctx.beginPath(); ctx.arc(0,0,R*.96,0,6.284); ctx.fill();
-    }
+    ctx.globalAlpha=1;
+    if(near>.45){ ctx.fillStyle=t.a; ctx.globalAlpha=.06; ctx.beginPath(); ctx.arc(0,0,R*.96,0,6.284); ctx.fill(); ctx.globalAlpha=1; }
     // 环上刻度
     ctx.strokeStyle='rgba(232,242,255,.5)'; ctx.lineWidth=1.4;
     for(let i=0;i<4;i++){ const a=o.spin+i*Math.PI/2;
       ctx.beginPath(); ctx.moveTo(Math.cos(a)*R*.9,Math.sin(a)*R*.9); ctx.lineTo(Math.cos(a)*R*1.1,Math.sin(a)*R*1.1); ctx.stroke(); }
+    // 中心靶心：从这里穿过就是 PERFECT
+    if(near>.38){
+      ctx.globalAlpha=near; ctx.strokeStyle=t.b; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.arc(0,0,R*.24,0,6.284); ctx.stroke();
+      ctx.fillStyle=t.a; ctx.beginPath(); ctx.arc(0,0,Math.max(2,R*.055),0,6.284); ctx.fill();
+      ctx.globalAlpha=1;
+    }
+  }else if(o.type==='orb'||o.type==='shieldpick'||o.type==='double'||o.type==='magnet'){
+    const m={orb:[t.a,'✦'],shieldpick:['#5ce6a8','+'],double:['#ff5ec4','×2'],magnet:['#ffb454','M']}[o.type];
+    ctx.shadowBlur=22*near+8; ctx.shadowColor=m[0];
+    ctx.globalAlpha=.55+near*.45; ctx.fillStyle=m[0];
+    ctx.beginPath(); ctx.arc(0,0,R*.46,0,6.284); ctx.fill();
+    ctx.shadowBlur=0; ctx.strokeStyle=m[0]; ctx.lineWidth=clamp(2.5*p.s,1,4);
+    ctx.beginPath(); ctx.arc(0,0,R,0,6.284); ctx.stroke();
+    ctx.globalAlpha=1; ctx.fillStyle='#04122a';
+    ctx.font='900 '+Math.max(9,R*.55)+'px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(m[1],0,1);
   }else{
     ctx.rotate(o.spin+game.t*.0004);
     ctx.shadowBlur=16*near; ctx.shadowColor='#ff5f6d';
@@ -964,11 +1136,11 @@ function drawShip(){
   const s=game.ship;
   ctx.save(); ctx.translate(W/2,H*.78+clamp(s.vy*.012,-14,14));
   ctx.rotate(s.roll*Math.PI/180*.65);
-  const boost=imu.boost||0;
-  // 引擎尾焰
-  const fl=28+Math.sin(game.t*.03)*7+boost*26;
+  const boost=imu.boost||0, t=theme();
+  // 引擎尾焰（机身 8 顶点保持不变，板端屏幕是同款造型）
+  const fl=28+Math.sin(game.t*.03)*7+boost*26+(fx.warp>0?46:0);
   const fg=ctx.createLinearGradient(0,0,0,fl+34);
-  fg.addColorStop(0,'rgba(57,230,255,.95)'); fg.addColorStop(.5,'rgba(67,132,255,.55)'); fg.addColorStop(1,'rgba(255,94,196,0)');
+  fg.addColorStop(0,t.a); fg.addColorStop(.45,t.b); fg.addColorStop(1,'rgba(0,0,0,0)');
   ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(-12,14); ctx.lineTo(12,14); ctx.lineTo(5,34+fl); ctx.lineTo(-5,34+fl); ctx.closePath(); ctx.fill();
   // 机身
   ctx.shadowBlur=20; ctx.shadowColor='#39e6ff';
@@ -983,44 +1155,75 @@ function drawShip(){
   ctx.restore();
 }
 function onHit(o){
-  const dx=Math.abs(o.x-game.ship.x), dy=Math.abs(o.y-game.ship.y);
-  const close=Math.hypot(dx,dy)<o.r+48;
+  const d=Math.hypot(o.x-game.ship.x,o.y-game.ship.y), close=d<o.r+48, t=theme();
   if(o.type==='ring'){
     if(close){
-      game.rings++; game.combo=Math.min(9,game.combo+ (game.combo<9?.25:0));
-      game.score+=Math.round(100*game.combo);
-      beep(520+game.combo*55,.16,'sine',.07);
-      log('穿过光环 +'+Math.round(100*game.combo));
-    }else game.combo=1;
-  }else if(close){
+      game.rings++; fx.sectorRings++;
+      game.combo=Math.min(5,game.combo+.25);
+      fx.maxCombo=Math.max(fx.maxCombo,game.combo);
+      const perfect=d<o.r*.42; if(perfect) fx.perfect++;
+      const add=Math.round((100+(perfect?50:0))*game.combo*scoreMul());
+      game.score+=add; addEnergy(perfect?22:14);
+      popText((perfect?'PERFECT  +':'RING  +')+add,perfect?'#ffb454':t.a);
+      beep(520+game.combo*60+(perfect?180:0),.16,'sine',.07);
+      if(perfect) setTimeout(()=>beep(880,.12,'sine',.05),80);
+    }else{ game.combo=1; popText('MISS','#8ea6cc'); }
+  }else if(o.type==='rock'){
+    if(!close) return;
+    if(fx.warp>0){ popText('WARP 无敌',t.a); return; }
     game.shield--; game.combo=1; game.shake=14; beep(120,.32,'sawtooth',.08);
     const f=$('#flash'); f.style.opacity='.9'; setTimeout(()=>f.style.opacity='0',160);
-    log('撞上障碍，剩余护盾 '+game.shield,'e');
+    popText('HIT  -1','#ff5f6d'); log('撞上障碍，剩余护盾 '+game.shield,'e');
     if(game.shield<=0) gameOver();
+  }else if(close){
+    if(o.type==='orb'){ addEnergy(28); game.score+=Math.round(40*scoreMul()); popText('ENERGY +28','#5ce6a8'); }
+    else if(o.type==='shieldpick'){ game.shield=Math.min(shieldsMax(),game.shield+1); popText('SHIELD +1','#5ce6a8'); }
+    else if(o.type==='double'){ fx.double=8; popText('×2 SCORE  8s','#ff5ec4'); }
+    else if(o.type==='magnet'){ fx.magnet=8; popText('MAGNET  8s','#ffb454'); }
+    beep(720,.12,'triangle',.06);
   }
   updateHUD();
 }
 function updateHUD(){
   const set=(id,v)=>{ const e=$('#'+id); if(e) e.textContent=v; };
+  const best=Number(localStorage.getItem('imu-flight-best')||0);
   set('hScore',game.score.toLocaleString());
-  set('hCombo','COMBO ×'+game.combo.toFixed(1).replace('.0','')+' · DIST '+Math.round(game.dist)+' m');
-  set('hSpeed',Math.round(game.speed*.36));
+  set('hCombo','COMBO ×'+game.combo.toFixed(1).replace('.0','')+' · DIST '+Math.round(game.dist)+' m · BEST '+best.toLocaleString());
+  set('hSpeed',Math.round(game.speed*.36*(fx.warp>0?1.7:1)));
   const m=Math.floor(game.t/60), s=Math.floor(game.t%60);
   set('hTime',String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'));
   const sh=$('#hShields');
   if(sh) sh.innerHTML=Array.from({length:shieldsMax()},(_,i)=>'<i class="shield'+(i<game.shield?'':' off')+'"></i>').join('');
-  const n=game.nearest;
-  if(!n) set('hRing','下一光环 --');
-  else{
-    const dx=n.x-game.ship.x, dy=n.y-game.ship.y;
-    const h=dx>70?'右':dx<-70?'左':'', v=dy>70?'下':dy<-70?'上':'';
-    set('hRing','光环 '+Math.round(n.z)+' m · '+(h||v?h+v:'正前方'));
+  const eb=$('#hEnergyBar'); if(eb) eb.style.width=fx.energy+'%';
+  const he=$('#hEnergy'); if(he) he.classList.toggle('full',fx.energy>=100);
+  const buffs=[];
+  if(fx.warp>0) buffs.push(['warp','WARP '+fx.warp.toFixed(1)+'s']);
+  if(fx.double>0) buffs.push(['dbl','×2 '+Math.ceil(fx.double)+'s']);
+  if(fx.magnet>0) buffs.push(['mag','MAG '+Math.ceil(fx.magnet)+'s']);
+  const bb=$('#hBuffs'); if(bb) bb.innerHTML=buffs.map(b=>'<span class="'+b[0]+'">'+b[1]+'</span>').join('');
+  set('hRing','扇区 '+(fx.sector+1)+' · '+theme().name+' · 剩余 '+Math.ceil(SECTOR_SEC-(game.t%SECTOR_SEC))+'s');
+  // 下 5 个目标导航图：上下位置＝相对飞机的方位，大小＝远近
+  const map=$('#hMap');
+  if(map){
+    const list=game.objs.slice().sort((a,b)=>a.z-b.z).slice(0,5);
+    map.innerHTML=(list.length?list.map(o=>{
+      const sz=clamp(20-o.z/ZMAX*12,6,20);
+      const ty=clamp(50+(o.y-game.ship.y)/WORLD*90,8,92);
+      const op=clamp(1-o.z/ZMAX*1.1,.25,1);
+      return '<i class="'+(o.type==='rock'?'rk':'')+'" style="--sz:'+sz+'px;--ty:'+ty+'%;--op:'+op+'"></i>';
+    }).join(''):'<i style="--sz:8px;--op:.3"></i>');
   }
 }
 function gameOver(){
   game.over=true; game.running=false;
+  const best=Number(localStorage.getItem('imu-flight-best')||0), rec=game.score>best;
+  if(rec) localStorage.setItem('imu-flight-best',String(game.score));
   $('#oScore').textContent=game.score.toLocaleString();
   $('#oStat').textContent='穿过 '+game.rings+' 个光环 · 飞行 '+Math.round(game.dist)+' m · 用时 '+Math.floor(game.t)+' s';
+  const cells=[['穿过光环',game.rings],['PERFECT',fx.perfect],['最高连击','×'+fx.maxCombo.toFixed(2)],
+    ['到达扇区',fx.sector+1],['飞行距离',Math.round(game.dist)+' m'],['历史最高',Math.max(best,game.score).toLocaleString()]];
+  $('#oStats').innerHTML=cells.map(c=>'<div>'+c[0]+'<b>'+c[1]+'</b></div>').join('');
+  $('#oRec').innerHTML=rec?'<span class="newrec">NEW RECORD</span>':'';
   $('#ovOver').classList.remove('hide');
   beep(90,.6,'sawtooth',.09);
 }
@@ -1041,14 +1244,30 @@ function tick(ts){
   if(ts-lastPanel>200){ updateIMUView(); lastPanel=ts; }
   if(game.running){
     game.t+=dt;
-    const boost=(imu.boost||0)*180;
+    if(fx.warp>0) fx.warp=Math.max(0,fx.warp-dt);
+    if(fx.double>0) fx.double=Math.max(0,fx.double-dt);
+    if(fx.magnet>0) fx.magnet=Math.max(0,fx.magnet-dt);
+    const sec=Math.floor(game.t/SECTOR_SEC);
+    if(sec>fx.sector) enterSector(sec);
+    // 甩动板子（角速度）也能充能，让体感动作有明确回报
+    if(imu.boost>.12) addEnergy(imu.boost*dt*34);
+    const warpK=fx.warp>0?1.7:1;
+    const boost=(imu.boost||0)*180*warpK;
     const base=cfg.difficulty==='easy'?650:820;
-    game.speed=Math.min(cfg.difficulty==='easy'?1200:1600,base+game.dist*.11+boost);
+    game.speed=Math.min(cfg.difficulty==='easy'?1200:1600,base+game.dist*.11+boost)*warpK;
     game.dist+=game.speed*dt/12;
     controlInput(dt);
     for(const st of game.stars){ st.z-=game.speed*dt; if(st.z<40){ st.z=ZMAX; st.x=rand(-WORLD*1.6,WORLD*1.6); st.y=rand(-WORLD*1.2,WORLD*1.2); } }
     game.spawnZ-=game.speed*dt;
     while(game.spawnZ<640){ spawn(ZMAX); game.spawnZ+=rand(430,680); }
+    // 磁吸：把较近的可收集目标轻轻拉向飞机
+    if(fx.magnet>0){
+      for(const o of game.objs){
+        if(o.z>1100||o.type==='rock') continue;
+        const k=clamp((1100-o.z)/1100,0,1)*dt*2.6;
+        o.x=lerp(o.x,game.ship.x,k); o.y=lerp(o.y,game.ship.y,k);
+      }
+    }
     for(let i=game.objs.length-1;i>=0;i--){
       const o=game.objs[i]; o.z-=game.speed*dt;
       if(o.z<=25){ onHit(o); game.objs.splice(i,1); }
@@ -1091,7 +1310,7 @@ function syncDirUI(){
   $('#btnFlipY').textContent='上下 '+(cfg.invertY?'↕ 已反转':'↕ 正常');
   $('#dirTip').textContent=cfg.swap
     ? '已按板子的安装方向交换 roll / pitch，并同步到板子屏幕。仍觉得反就点上面两个按钮。'
-    : '点「自动标定」，跟着提示把板子倾两次并选期望方向；结果会同时发给板子，屏幕上的小飞机一起改。';
+    : '觉得反了：直接点上面「左右 ↔」或「上下 ↕」即时翻转；也可点「自动标定方向」，倾两次、选两次，程序自己判断轴向并同步板子屏幕。';
 }
 function pushDirToBoard(){
   if(location.port!=='8765' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;

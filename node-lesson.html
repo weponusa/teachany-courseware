@@ -154,6 +154,7 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   var app = document.getElementById("app");
   var qs = new URLSearchParams(location.search);
   var nodeId = (qs.get("node") || qs.get("node_id") || "").trim();
+  var shardHint = (qs.get("s") || "").trim();
   var PROGRESS_KEY = "teachany_lesson_progress_v1";
   var P = null;          // 当前课件素材包
   var state = null;      // 学习进度
@@ -162,8 +163,8 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   var phase = "启动";
   var LESSON_SOURCES = [
     "./data/lessons/",
-    "https://teachany-courseware.pages.dev/data/lessons/",
-    "https://raw.githubusercontent.com/weponusa/teachany-courseware/gh-pages/data/lessons/"
+    "https://raw.githubusercontent.com/weponusa/teachany-courseware/gh-pages/data/lessons/",
+    "https://teachany-courseware.pages.dev/data/lessons/"
   ];
 
   function setPhase(s) {
@@ -471,9 +472,9 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   });
   setTimeout(function () {
     if (!settled && app.querySelector(".loading")) {
-      showFatal("加载超过 15 秒仍无响应，可能是当前网络到课件素材源较慢。请点「重试加载」或稍后再试。");
+      showFatal("加载超过 40 秒仍无响应，可能是当前网络到课件素材源较慢。请点「重试加载」或稍后再试。");
     }
-  }, 15000);
+  }, 40000);
 
   /* ── 事件绑定（委托到 app） ── */
   function bindEvents() {
@@ -673,14 +674,27 @@ details.syllabus p{margin-top:9px;line-height:1.8}
   (async function () {
     if (!nodeId) { showFatal("缺少 node 参数，请从知识图谱节点进入。"); return; }
     try {
-      setPhase("读取课件索引");
-      var idx = await loadLessonFile("index.json");
-      var meta = (idx.nodes || {})[nodeId];
-      if (!meta) { showFatal("节点 " + nodeId + " 暂无课件素材。"); return; }
-      if (!/^s\d{2,3}$/.test(meta.s || "")) { showFatal("素材分片编号异常。"); return; }
-      setPhase("读取素材分片 " + meta.s);
-      var packs = await loadLessonFile(meta.s + ".json");
-      if (!packs[nodeId]) { showFatal("素材分片里找不到该节点。"); return; }
+      var shard = /^s\d{2,3}$/.test(shardHint) ? shardHint : "";
+      if (!shard) {
+        setPhase("读取课件索引");
+        var idx = await loadLessonFile("index.json");
+        var meta = (idx.nodes || {})[nodeId];
+        if (!meta) { showFatal("节点 " + nodeId + " 暂无课件素材。"); return; }
+        if (!/^s\d{2,3}$/.test(meta.s || "")) { showFatal("素材分片编号异常。"); return; }
+        shard = meta.s;
+      }
+      setPhase("读取素材分片 " + shard);
+      var packs = await loadLessonFile(shard + ".json");
+      if (!packs[nodeId]) {
+        // URL 上的分片提示失效时，退回索引重新定位一次
+        setPhase("分片未命中，重新读取索引");
+        var idx2 = await loadLessonFile("index.json");
+        var meta2 = (idx2.nodes || {})[nodeId];
+        if (!meta2 || !/^s\d{2,3}$/.test(meta2.s || "")) { showFatal("素材分片里找不到该节点。"); return; }
+        setPhase("读取素材分片 " + meta2.s);
+        packs = await loadLessonFile(meta2.s + ".json");
+        if (!packs[nodeId]) { showFatal("素材分片里找不到该节点。"); return; }
+      }
       setPhase("渲染课件");
       render(packs[nodeId]);
     } catch (e) { showFatal(e && e.message ? e.message : String(e)); }
